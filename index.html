@@ -3,30 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NID Auto-Fill</title>
+  <title>NID & Birth Reg Auto-Fill</title>
   <style>
-    * { box-sizing: border-box; font-family: sans-serif; }
-    body { margin: 0; padding: 14px; background: #f3f4f6; }
-    .box { max-width: 600px; margin: 0 auto; background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    h3 { margin: 0 0 12px; color: #1d4ed8; }
-    input, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+    body { margin: 0; padding: 14px; background: #f3f4f6; color: #111827; }
+    .box { max-width: 620px; margin: 0 auto; background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h3 { margin: 0 0 10px; color: #1d4ed8; font-size: 17px; }
+    input, select { width: 100%; padding: 11px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; }
+    label { font-size: 12px; font-weight: bold; color: #4b5563; display: block; margin-bottom: 3px; }
     .btn { width: 100%; padding: 13px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
     .blue { background: #2563eb; color: #fff; }
     .green { background: #059669; color: #fff; font-size: 18px; padding: 16px; }
     .orange { background: #d97706; color: #fff; }
+    .gray { background: #e5e7eb; color: #111827; font-size: 14px; }
     .row { display: flex; gap: 8px; }
     #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; }
+    .help { background: #eff6ff; padding: 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; border-left: 4px solid #2563eb; margin-top: 10px; }
   </style>
 </head>
 <body>
 <div class="box">
-  <h3>১. API Key (একবার সেভ করুন)</h3>
+  <h3>১. API Key সেটআপ</h3>
   <div class="row">
     <input type="password" id="apiKey" placeholder="Gemini API Key দিন" />
     <button class="btn blue" style="width:110px;" onclick="saveKey()">Save</button>
   </div>
 
-  <h3>২. NID / জন্মনিবন্ধন ছবি দিন</h3>
+  <h3>২. ছবি তুলুন বা আপলোড করুন</h3>
   <div class="row">
     <input type="file" id="fileInp" accept="image/*" style="display:none" onchange="readImg(event)" />
     <input type="file" id="camInp" accept="image/*" capture="environment" style="display:none" onchange="readImg(event)" />
@@ -36,18 +39,28 @@
   <button class="btn orange" id="reBtn" style="display:none;" onclick="scan()">🔄 আবার স্ক্যান করুন</button>
   <div id="status"></div>
 
-  <h3>৩. তথ্য চেক করুন</h3>
-  <input type="text" id="nameBn" placeholder="সম্পূর্ণ নাম (বাংলা)" />
-  <input type="text" id="nameEn" placeholder="সম্পূর্ণ নাম (ইংরেজি)" />
-  <input type="text" id="nid" placeholder="NID / জন্মনিবন্ধন নম্বর" />
-  <input type="text" id="dob" placeholder="জন্ম তারিখ (DD/MM/YYYY)" />
+  <h3>৩. তথ্য চেক করুন (প্রয়োজনে এডিট করুন)</h3>
+  <label>সম্পূর্ণ নাম (বাংলা)</label>
+  <input type="text" id="nameBn" placeholder="বাংলা নাম" />
+  <label>সম্পূর্ণ নাম (ইংরেজি)</label>
+  <input type="text" id="nameEn" placeholder="English Name" />
+  <label>NID / জন্মনিবন্ধন নম্বর</label>
+  <input type="text" id="nid" placeholder="10, 13 বা 17 ডিজিট" />
+  <label>জন্ম তারিখ (DD/MM/YYYY)</label>
+  <input type="text" id="dob" placeholder="DD/MM/YYYY" />
+  <label>লিঙ্গ</label>
   <select id="gender">
     <option value="নারী">নারী</option>
     <option value="পুরুষ">পুরুষ</option>
   </select>
 
-  <button class="btn green" onclick="copyOneClick()">⚡ ফর্মে বসানোর জন্য কপি করুন</button>
-  <div id="msg" style="color:#059669; font-weight:bold; text-align:center;"></div>
+  <button class="btn green" onclick="copyData()">⚡ ফর্মে বসানোর জন্য কপি করুন</button>
+  <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-bottom:10px;"></div>
+
+  <div class="help">
+    <b>ট্যাবলেটে ১ বার সেটআপ:</b> নিচের বাটনে চাপ দিয়ে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
+    <button class="btn gray" style="margin-top:8px; margin-bottom:0;" onclick="copyBm()">📋 ট্যাবলেট বুকমার্ক কোড কপি করুন</button>
+  </div>
 </div>
 
 <script>
@@ -61,7 +74,12 @@
 
   function saveKey() {
     localStorage.setItem("g_key", document.getElementById("apiKey").value.trim());
-    alert("Save হয়েছে!");
+    alert("✅ API Key সেভ হয়েছে!");
+  }
+
+  function copyBm() {
+    const bm = "javascript:(()=>{var s=document.createElement('script');s.src='https://opdarturaja.github.io/Atu/fill.js?v='+Date.now();document.body.appendChild(s);})();";
+    navigator.clipboard.writeText(bm).then(() => alert("✅ কপি হয়েছে! এখন Chrome-এ পেজটি Bookmark করে Edit-এ গিয়ে Name: dss এবং URL-এ এটি পেস্ট করুন।"));
   }
 
   async function readImg(e) {
@@ -86,6 +104,7 @@
     const prompt = `Extract Bangladesh NID/Birth cert data as JSON ONLY: {"nameBn":"Bengali name","nameEn":"English name in CAPS","nid":"digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
 
     for (const m of MODELS) {
+      st.style.color = "#1d4ed8";
       st.innerText = "⏳ স্ক্যান হচ্ছে (" + m + ")...";
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
@@ -104,27 +123,26 @@
         document.getElementById("nid").value = d.nid || "";
         document.getElementById("dob").value = d.dob || "";
         if (d.gender) document.getElementById("gender").value = d.gender;
-        st.innerText = "✅ স্ক্যান শেষ! নিচের সবুজ বাটনে চাপুন।";
+        st.style.color = "#059669";
+        st.innerText = "✅ স্ক্যান শেষ! এখন নিচের সবুজ বাটনে চাপুন।";
         return;
       } catch (e) {}
     }
+    st.style.color = "#dc2626";
     st.innerText = "❌ সমস্যা হয়েছে, আবার চেষ্টা করুন।";
   }
 
-  function copyOneClick() {
-    const data = {
+  function copyData() {
+    const payload = {
+      __dss: true,
       nameBn: document.getElementById("nameBn").value.trim(),
       nameEn: document.getElementById("nameEn").value.trim(),
       nid: document.getElementById("nid").value.trim(),
       dob: document.getElementById("dob").value.trim(),
       gender: document.getElementById("gender").value
     };
-
-    // ১ ঘর নিচে নামিয়ে সঠিক বক্সে (inp[1], inp[2], inp[3], inp[4]) বসানোর কোড
-    const code = `(()=>{const d=${JSON.stringify(data)};const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;const f=(e,v)=>{if(!e||!v)return;e.focus();s.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.blur();};const inp=Array.from(document.querySelectorAll('input')).filter(e=>!['hidden','radio','checkbox','submit','button','file'].includes(e.type)&&e.offsetWidth>50);if(inp.length>=5){f(inp[1],d.nameBn);f(inp[2],d.nameEn);f(inp[3],d.nid);f(inp[4],d.dob);}const sel=Array.from(document.querySelectorAll('.v-select,.v-input__slot,select')).find(e=>(e.innerText||'').match(/নারী|পুরুষ|লিঙ্গ/));if(sel){sel.click();setTimeout(()=>{const o=Array.from(document.querySelectorAll('.v-list-item,.v-list-item__title,option')).find(x=>(x.innerText||'').trim()===d.gender);if(o)o.click();},250);}})();`;
-
-    navigator.clipboard.writeText(code).then(() => {
-      document.getElementById("msg").innerText = "✅ কপি হয়েছে! এখন ফর্মের Console-এ পেস্ট করে Enter দিন।";
+    navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
+      document.getElementById("msg").innerText = "✅ কপি হয়েছে! এখন ফর্মের পেজে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।";
     });
   }
 </script>
