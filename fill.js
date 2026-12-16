@@ -2,7 +2,7 @@
   try {
     const txt = await navigator.clipboard.readText();
     const d = JSON.parse(txt);
-    if (!d.__nidAutoFill) {
+    if (!d.__dss) {
       return alert('আগে GitHub সাইট থেকে সবুজ বাটনে চাপুন!');
     }
 
@@ -23,7 +23,7 @@
     if (inp.length >= 5) {
       f(inp[1], d.nameBn);
       f(inp[2], d.nameEn);
-      f(inp[3], d.nid || d.nidNumber);
+      f(inp[3], d.nid);
       f(inp[4], d.dob);
     }
 
@@ -40,6 +40,6 @@
       }, 250);
     }
   } catch (e) {
-    alert('Clipboard অনুমতি দিন (Allow): ' + e.message);
+    alert('উপরের Allow বাটনে ট্যাপ করুন: ' + e.message);
   }
 })();
