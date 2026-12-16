@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multi-Member NID & Birth Scanner</title>
+  <title>Fast NID & Birth Scanner</title>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
     body { margin: 0; padding: 12px; background: #f3f4f6; color: #111827; }
@@ -36,16 +36,16 @@
     <button class="btn blue" style="width:100px; margin:0;" onclick="saveKey()">Save</button>
   </div>
 
-  <h3 style="margin-top:14px;">২. বাকি সদস্যদের NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ৯ জন, মোট ১০ জন)</h3>
+  <h3 style="margin-top:14px;">২. NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ৯ জন, মোট ১০ জন)</h3>
   <div class="row">
     <input type="file" id="fileInp" accept="image/*" multiple style="display:none" onchange="handleFiles(event)" />
-    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি (১ বা একাধিক)</button>
+    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি (দ্রুত স্ক্যান)</button>
     <button class="btn blue" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
 
   <div class="cam-wrap" id="camWrap">
     <video id="video" autoplay playsinline></video>
-    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও লিস্টে যোগ করুন</button>
+    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও দ্রুত স্ক্যান করুন</button>
   </div>
   <canvas id="canvas" style="display:none;"></canvas>
 
@@ -53,12 +53,11 @@
   <div id="memberList"></div>
 
   <div id="actionArea" style="display:none;">
-    <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন (সদস্য ২ থেকে ১০ পর্যন্ত)</button>
+    <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন</button>
     <button class="btn gray" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
     <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-top:6px;"></div>
   </div>
 
-  <!-- নিচের বুকমার্ক কপি সেকশন -->
   <div class="help">
     <b>ট্যাবলেটে ১ বার বুকমার্ক সেটআপ:</b> নিচের বাটনে ট্যাপ করে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
     <button class="btn gray" style="margin-top:8px; margin-bottom:0;" onclick="copyBm()">📋 ট্যাবলেট বুকমার্ক কোড কপি করুন</button>
@@ -66,9 +65,11 @@
 </div>
 
 <script>
-  const MODELS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+  // সরাসরি সবচেয়ে দ্রুতগতির মডেলগুলো রাখা হয়েছে
+  const MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
   let members = [];
   let stream = null;
+  let activeScans = 0;
 
   window.onload = () => {
     const k = localStorage.getItem("g_key");
@@ -82,7 +83,22 @@
 
   function copyBm() {
     const bm = "javascript:(()=>{var s=document.createElement('script');s.src='https://opdarturaja.github.io/Atu/fill.js?v='+Date.now();document.body.appendChild(s);})();";
-    navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে! এখন Chrome-এ পেজটি Bookmark করে Edit-এ গিয়ে Name: dss এবং URL-এ এটি পেস্ট করুন।"));
+    navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে!"));
+  }
+
+  // ছবি ছোট ও হালকা করে দ্রুত আপলোডের উপযোগী করা (Max 900px)
+  function compressImage(source, w, h) {
+    const maxDim = 900;
+    let nw = w, nh = h;
+    if (w > maxDim || h > maxDim) {
+      if (w > h) { nh = Math.round((h * maxDim) / w); nw = maxDim; }
+      else { nw = Math.round((w * maxDim) / h); nh = maxDim; }
+    }
+    const c = document.getElementById("canvas");
+    c.width = nw;
+    c.height = nh;
+    c.getContext("2d").drawImage(source, 0, 0, nw, nh);
+    return c.toDataURL("image/jpeg", 0.75).split(",")[1];
   }
 
   async function toggleCam() {
@@ -95,7 +111,7 @@
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: "environment", width: { ideal: 1024 }, height: { ideal: 600 } },
         audio: false
       });
       document.getElementById("video").srcObject = stream;
@@ -106,51 +122,50 @@
   }
 
   function snapPhoto() {
-    if (members.length >= 9) return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
+    if (members.length + activeScans >= 9) return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
     const v = document.getElementById("video");
-    const c = document.getElementById("canvas");
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext("2d").drawImage(v, 0, 0);
-    const b64 = c.toDataURL("image/jpeg", 0.85).split(",")[1];
-    processImage(b64, "image/jpeg");
+    const b64 = compressImage(v, v.videoWidth, v.videoHeight);
+    processImage(b64);
   }
 
   async function handleFiles(e) {
     const files = Array.from(e.target.files);
+    e.target.value = "";
     for (const f of files) {
-      if (members.length >= 9) {
+      if (members.length + activeScans >= 9) {
         alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) পূর্ণ হয়েছে!");
         break;
       }
-      const b64 = await new Promise(res => {
-        const r = new FileReader();
-        r.onload = () => res(r.result.split(",")[1]);
-        r.readAsDataURL(f);
+      const img = await new Promise(res => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.src = URL.createObjectURL(f);
       });
-      await processImage(b64, f.type || "image/jpeg");
+      const b64 = compressImage(img, img.width, img.height);
+      URL.revokeObjectURL(img.src);
+      // একসাথে সবগুলো ছবি প্যারালাল স্ক্যানে পাঠানো হচ্ছে
+      processImage(b64);
     }
-    e.target.value = "";
   }
 
-  async function processImage(img64, mime) {
+  async function processImage(img64) {
     const key = document.getElementById("apiKey").value.trim();
     if (!key) return alert("আগে API Key দিন!");
     const st = document.getElementById("status");
+    activeScans++;
+    st.style.color = "#1d4ed8";
+    st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
 
-    const prompt = `Extract Bangladesh NID or Birth Registration card details strictly as JSON:
-{"nameBn":"Full name in Bengali","nameEn":"Full name in English CAPS","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+    const prompt = `Extract Bangladesh NID/Birth card JSON ONLY: {"nameBn":"Bengali name","nameEn":"ENGLISH CAPS","fatherBn":"Father Bengali","motherBn":"Mother Bengali","nid":"digits","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
 
     for (const m of MODELS) {
-      st.style.color = "#1d4ed8";
-      st.innerText = `⏳ সদস্য - ${members.length + 2} স্ক্যান হচ্ছে (${m})...`;
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: img64 } }] }],
-            generationConfig: { responseMimeType: "application/json" }
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: img64 } }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0 }
           })
         });
         const j = await res.json();
@@ -165,14 +180,20 @@
           dob: d.dob || "",
           gender: d.gender || "নারী"
         });
+        activeScans--;
         renderList();
-        st.style.color = "#059669";
-        st.innerText = `✅ ${members.length} জন যোগ হয়েছে (ফর্মে সদস্য ২ থেকে ${members.length + 1} পর্যন্ত বসবে)।`;
+        if (activeScans === 0) {
+          st.style.color = "#059669";
+          st.innerText = `✅ মোট ${members.length} জন সদস্য প্রস্তুত!`;
+        } else {
+          st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+        }
         return;
       } catch (e) {}
     }
+    activeScans--;
     st.style.color = "#dc2626";
-    st.innerText = "❌ স্ক্যান ব্যর্থ হয়েছে, আবার চেষ্টা করুন।";
+    st.innerText = "❌ একটি ছবি স্ক্যান ব্যর্থ হয়েছে, আবার দিন।";
   }
 
   function renderList() {
@@ -187,7 +208,7 @@
     list.innerHTML = members.map((m, i) => `
       <div class="member-card">
         <div class="member-head">
-          <span>👤 ফর্মের সদস্য - ${i + 2}</span>
+          <span>👤 সদস্য #${i + 1}</span>
           <button class="btn red" onclick="removeMember(${i})">বাদ দিন</button>
         </div>
         <div class="grid2">
@@ -221,7 +242,7 @@
   function copyAllMembers() {
     const payload = { __dssMulti: true, members: members.slice(0, 9) };
     navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
-      document.getElementById("msg").innerText = `✅ ${members.length} জন সদস্যের তথ্য কপি হয়েছে! এখন ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
+      document.getElementById("msg").innerText = `✅ ${members.length} জন কপি হয়েছে! ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
     });
   }
 </script>
