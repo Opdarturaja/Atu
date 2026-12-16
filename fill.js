@@ -18,112 +18,80 @@
         el.blur();
       };
 
-      // যেকোনো ইনপুট বা ড্রপডাউনের ঠিক উপরের লেবেল টেক্সট বের করার ফাংশন
-      const getFieldLabel = (el) => {
-        let p = el.parentElement;
-        for (let i = 0; i < 4 && p; i++) {
-          const lbl = p.querySelector('label');
-          if (lbl && lbl.innerText.trim()) return lbl.innerText.trim();
-          const prev = p.previousElementSibling;
-          if (prev && prev.innerText && prev.innerText.trim().length < 60) return prev.innerText.trim();
-          p = p.parentElement;
-        }
-        return (el.placeholder || '').trim();
-      };
-
-      const isStep2 = /সদস্য\s*-\s*(১|1|২|2)/.test(document.body.innerText || '');
-
-      // ১ম ধাপ (যাচাইকরণ পেজ)
-      if (!isStep2) {
-        const m = list[0];
-        const inp = Array.from(document.querySelectorAll('input')).filter(e =>
-          !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 50
-        );
-        if (inp.length >= 5) {
-          setVal(inp[1], m.nameBn);
-          setVal(inp[2], m.nameEn);
-          setVal(inp[3], m.nid);
-          setVal(inp[4], m.dob);
-        }
-        const sel = Array.from(document.querySelectorAll('select, .v-select, .v-input__slot, [role="combobox"]')).find(e =>
-          getFieldLabel(e).includes('লিঙ্গ') || (e.innerText || '').match(/নারী|পুরুষ|লিঙ্গ/)
-        );
-        if (sel && m.gender) {
-          if (sel.tagName === 'SELECT') {
-            const opt = Array.from(sel.options).find(o => o.text.trim() === m.gender);
-            if (opt) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
-          } else {
-            sel.click();
-            setTimeout(() => {
-              const o = Array.from(document.querySelectorAll('.v-list-item, .v-list-item__title, option, li')).find(x =>
-                (x.innerText || '').trim() === m.gender
-              );
-              if (o) o.click();
-            }, 220);
-          }
-        }
-        return;
-      }
-
-      // ২য় ধাপ: পেজের সব দৃশ্যমান ইনপুট বের করা
+      // পেজের সব দৃশ্যমান টেক্সট ইনপুট নেওয়া (ড্রপডাউন/রেডিও বাদ দিয়ে)
       const allInputs = Array.from(document.querySelectorAll('input')).filter(e =>
-        !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 40
+        !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
+        !e.readOnly &&
+        e.getAttribute('aria-haspopup') !== 'listbox' &&
+        e.offsetWidth > 40
       );
 
-      // প্রতিটি সদস্যের শুরু ("সম্পূর্ণ নাম বাংলায় লিখুন") খুঁজে বের করা
-      let memberStartIndices = [];
+      // প্রতিটি সদস্যের ১ম ঘর হলো "সম্পূর্ণ নাম বাংলায় লিখুন" — সব সদস্যের শুরু ইনপুটগুলো বের করা
+      // প্রতিটি সদস্যের ব্লকে সাধারণত ৬-৭টি টেক্সট ইনপুট থাকে (বাংলা নাম, ইংরেজি নাম, পিতার নাম, মাতার নাম, জন্ম তারিখ, NID/জন্মনিবন্ধন, বাৎসরিক আয়)
+      let startIndices = [];
       allInputs.forEach((inp, idx) => {
-        const lbl = getFieldLabel(inp);
-        if (lbl.includes('সম্পূর্ণ নাম বাংলায়') || lbl.includes('সম্পূর্ণ নাম বাংলায়')) {
-          memberStartIndices.push(idx);
+        let p = inp.parentElement;
+        let combinedText = '';
+        for (let k = 0; k < 4 && p; k++) {
+          combinedText += ' ' + (p.innerText || '');
+          p = p.parentElement;
+        }
+        if (combinedText.includes('সম্পূর্ণ নাম বাংলা')) {
+          if (startIndices.length === 0 || idx - startIndices[startIndices.length - 1] >= 4) {
+            startIndices.push(idx);
+          }
         }
       });
 
-      // প্রথম সদস্যের ঘর পূরণ থাকলে সেটি বাদ দিয়ে ফাঁকা সদস্যগুলোর ইনডেক্স বের করা
-      const emptyStartIndices = memberStartIndices.filter(startIdx => {
-        return (allInputs[startIdx]?.value || '').trim().length === 0;
-      });
-
-      if (emptyStartIndices.length === 0) {
-        return alert('ফর্মে কোনো ফাঁকা সদস্যের ঘর পাওয়া যায়নি! আগে "+ সদস্য যোগ করুন" বাটনে চাপ দিন।');
+      // যদি লেবেল দিয়ে খুঁজে না পায়, তবে সরাসরি ইনপুটের সংখ্যা গুনে ভাগ করা (প্রতি সদস্যে ৭টি ইনপুট ধরে)
+      if (startIndices.length === 0 && allInputs.length >= 6) {
+        // ১ম ধাপের যাচাইকরণ পেজ হলে (মোট ইনপুট ৫-৬টির কম হলে)
+        if (allInputs.length <= 6) {
+          const m = list[0];
+          setVal(allInputs[1] || allInputs[0], m.nameBn);
+          setVal(allInputs[2] || allInputs[1], m.nameEn);
+          setVal(allInputs[3] || allInputs[2], m.nid);
+          setVal(allInputs[4] || allInputs[3], m.dob);
+          return;
+        }
+        for (let idx = 0; idx < allInputs.length; idx += 7) {
+          startIndices.push(idx);
+        }
       }
 
-      // সব লিঙ্গ (Gender) ড্রপডাউন সিরিয়াল অনুযায়ী বের করা
-      const allGenderBoxes = Array.from(document.querySelectorAll('select, .v-select, .v-input__slot, [role="combobox"], [role="button"]')).filter(el => {
-        if (el.offsetWidth < 40) return false;
-        const lbl = getFieldLabel(el);
-        return lbl.includes('লিঙ্গ');
-      });
+      // যে সদস্যদের প্রথম ঘর (বাংলা নাম) ইতিমধ্যে পূরণ করা আছে (যেমন সদস্য - ১) সেগুলো বাদ দিয়ে ফাঁকাগুলো নেওয়া
+      const emptyStarts = startIndices.filter(idx => (allInputs[idx]?.value || '').trim().length === 0);
 
-      // প্রতিটি ফাঁকা সদস্যের ঘরে সিরিয়াল অনুযায়ী সব তথ্য বসানো
+      // যদি সবই ফাঁকা বা কোনোটি আলাদা না করা যায়, তবে সদস্য-১ পূরণ থাকলে সদস্য-২ (ইনডেক্স ৭) থেকে শুরু করা
+      const targetStarts = emptyStarts.length > 0 ? emptyStarts : startIndices.slice(1);
+
+      const allDropdowns = Array.from(document.querySelectorAll('select, .v-select, .v-input__slot, [role="combobox"]')).filter(e => e.offsetWidth > 40);
+
       list.forEach((m, i) => {
-        const startIdx = emptyStartIndices[i];
-        if (startIdx === undefined) return;
+        const sIdx = targetStarts[i];
+        if (sIdx === undefined) return;
 
-        const memberSerial = memberStartIndices.indexOf(startIdx);
-        const nextMemberPos = memberSerial + 1;
-        const endIdx = nextMemberPos < memberStartIndices.length ? memberStartIndices[nextMemberPos] : allInputs.length;
-        const memberInputs = allInputs.slice(startIdx, endIdx);
+        // সদস্যের ঘরগুলোর ক্রম:
+        // +0: সম্পূর্ণ নাম বাংলায় লিখুন
+        // +1: সম্পূর্ণ নাম ইংরেজিতে লিখুন
+        // +2: পিতার নাম (বাংলা)
+        // +3: মাতার নাম (বাংলা)
+        // +4: জন্ম তারিখ (DD/MM/YYYY)
+        // +5: জাতীয় পরিচিতি নম্বর / জন্মনিবন্ধন
+        setVal(allInputs[sIdx], m.nameBn);
+        setVal(allInputs[sIdx + 1], m.nameEn);
+        setVal(allInputs[sIdx + 2], m.fatherBn);
+        setVal(allInputs[sIdx + 3], m.motherBn);
+        setVal(allInputs[sIdx + 4], m.dob);
+        setVal(allInputs[sIdx + 5], m.nid);
 
-        memberInputs.forEach(inp => {
-          const lbl = getFieldLabel(inp);
-          if (lbl.includes('সম্পূর্ণ নাম বাংলা')) setVal(inp, m.nameBn);
-          else if (lbl.includes('সম্পূর্ণ নাম ইংরেজি')) setVal(inp, m.nameEn);
-          else if (lbl.includes('পিতার নাম')) setVal(inp, m.fatherBn);
-          else if (lbl.includes('মাতার নাম')) setVal(inp, m.motherBn);
-          else if (lbl.includes('জন্ম তারিখ') || inp.placeholder === 'DD/MM/YYYY') setVal(inp, m.dob);
-          else if (lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জাতীয় পরিচিতি') || lbl.includes('নিবন্ধন') || lbl.includes('এনআইডি')) setVal(inp, m.nid);
-        });
-
-        // লিঙ্গ (নারী / পুরুষ) সিলেক্ট করা
-        const genderBox = allGenderBoxes[memberSerial];
+        // লিঙ্গ সিলেক্ট করা (খানা প্রধানের সাথে সম্পর্ক বাদ দিয়ে)
+        const memberPos = startIndices.indexOf(sIdx);
+        const genderBox = allDropdowns.filter(d => (d.innerText || '').includes('লিঙ্গ') || d.tagName === 'SELECT')[memberPos];
         if (genderBox && m.gender) {
           if (genderBox.tagName === 'SELECT') {
             const opt = Array.from(genderBox.options).find(o => o.text.trim() === m.gender);
-            if (opt) {
-              genderBox.value = opt.value;
-              genderBox.dispatchEvent(new Event('change', { bubbles: true }));
-            }
+            if (opt) { genderBox.value = opt.value; genderBox.dispatchEvent(new Event('change', { bubbles: true })); }
           } else {
             setTimeout(() => {
               genderBox.click();
