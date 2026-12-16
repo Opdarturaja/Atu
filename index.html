@@ -3,69 +3,68 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NID & Birth Reg Auto-Fill</title>
+  <title>Multi-Member NID & Birth Scanner</title>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
-    body { margin: 0; padding: 14px; background: #f3f4f6; color: #111827; }
-    .box { max-width: 620px; margin: 0 auto; background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-    h3 { margin: 0 0 10px; color: #1d4ed8; font-size: 17px; }
-    input, select { width: 100%; padding: 11px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; }
-    label { font-size: 12px; font-weight: bold; color: #4b5563; display: block; margin-bottom: 3px; }
-    .btn { width: 100%; padding: 13px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+    body { margin: 0; padding: 12px; background: #f3f4f6; color: #111827; }
+    .box { max-width: 640px; margin: 0 auto; background: #fff; padding: 16px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h3 { margin: 0 0 10px; color: #1d4ed8; font-size: 16px; }
+    input, select { width: 100%; padding: 9px; margin-bottom: 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; margin-bottom: 8px; }
     .blue { background: #2563eb; color: #fff; }
-    .green { background: #059669; color: #fff; font-size: 18px; padding: 16px; }
-    .orange { background: #d97706; color: #fff; }
-    .gray { background: #e5e7eb; color: #111827; font-size: 14px; }
-    .row { display: flex; gap: 8px; }
-    #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; }
-    .help { background: #eff6ff; padding: 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; border-left: 4px solid #2563eb; margin-top: 10px; }
+    .green { background: #059669; color: #fff; font-size: 16px; padding: 14px; }
+    .red { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; width: auto; margin: 0; }
+    .row { display: flex; gap: 8px; align-items: center; }
+
+    /* ৩য় ছবির মতো ছোট লাইভ ক্যামেরা ফ্রেম */
+    .cam-wrap { display: none; background: #111; border: 3px solid #111; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
+    #video { width: 100%; height: 220px; object-fit: cover; display: block; }
+    .cam-btn { width: 100%; background: #059669; color: #fff; border: none; padding: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
+
+    #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; font-size: 14px; }
+    .member-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+    .member-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; color: #1e40af; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   </style>
 </head>
 <body>
 <div class="box">
-  <h3>১. API Key সেটআপ</h3>
+  <h3>১. API Key (একবার সেভ করুন)</h3>
   <div class="row">
-    <input type="password" id="apiKey" placeholder="Gemini API Key দিন" />
-    <button class="btn blue" style="width:110px;" onclick="saveKey()">Save</button>
+    <input type="password" id="apiKey" placeholder="Gemini API Key দিন" style="margin:0;" />
+    <button class="btn blue" style="width:100px; margin:0;" onclick="saveKey()">Save</button>
   </div>
 
-  <h3>২. ছবি তুলুন বা আপলোড করুন</h3>
+  <h3 style="margin-top:14px;">২. পরিবারের সদস্যদের NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ১০ জন)</h3>
   <div class="row">
-    <input type="file" id="fileInp" accept="image/*" style="display:none" onchange="readImg(event)" />
-    <input type="file" id="camInp" accept="image/*" capture="environment" style="display:none" onchange="readImg(event)" />
-    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি</button>
-    <button class="btn blue" onclick="document.getElementById('camInp').click()">📷 ক্যামেরা</button>
+    <input type="file" id="fileInp" accept="image/*" multiple style="display:none" onchange="handleFiles(event)" />
+    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি (১ বা একাধিক)</button>
+    <button class="btn blue" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
-  <button class="btn orange" id="reBtn" style="display:none;" onclick="scan()">🔄 আবার স্ক্যান করুন</button>
+
+  <!-- ছোট লাইভ ক্যামেরা বক্স (রোটেট হবে না) -->
+  <div class="cam-wrap" id="camWrap">
+    <video id="video" autoplay playsinline></video>
+    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও লিস্টে যোগ করুন</button>
+  </div>
+  <canvas id="canvas" style="display:none;"></canvas>
+
   <div id="status"></div>
 
-  <h3>৩. তথ্য চেক করুন (প্রয়োজনে এডিট করুন)</h3>
-  <label>সম্পূর্ণ নাম (বাংলা)</label>
-  <input type="text" id="nameBn" placeholder="বাংলা নাম" />
-  <label>সম্পূর্ণ নাম (ইংরেজি)</label>
-  <input type="text" id="nameEn" placeholder="English Name" />
-  <label>NID / জন্মনিবন্ধন নম্বর</label>
-  <input type="text" id="nid" placeholder="10, 13 বা 17 ডিজিট" />
-  <label>জন্ম তারিখ (DD/MM/YYYY)</label>
-  <input type="text" id="dob" placeholder="DD/MM/YYYY" />
-  <label>লিঙ্গ</label>
-  <select id="gender">
-    <option value="নারী">নারী</option>
-    <option value="পুরুষ">পুরুষ</option>
-  </select>
+  <!-- স্ক্যান করা সদস্যদের সিরিয়াল তালিকা -->
+  <div id="memberList"></div>
 
-  <button class="btn green" onclick="copyData()">⚡ ফর্মে বসানোর জন্য কপি করুন</button>
-  <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-bottom:10px;"></div>
-
-  <div class="help">
-    <b>ট্যাবলেটে ১ বার সেটআপ:</b> নিচের বাটনে চাপ দিয়ে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
-    <button class="btn gray" style="margin-top:8px; margin-bottom:0;" onclick="copyBm()">📋 ট্যাবলেট বুকমার্ক কোড কপি করুন</button>
+  <div id="actionArea" style="display:none;">
+    <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন (সদস্য ২ থেকে বসবে)</button>
+    <button class="btn" style="background:#e5e7eb; color:#374151;" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
+    <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-top:6px;"></div>
   </div>
 </div>
 
 <script>
   const MODELS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
-  let img64 = "", mime = "image/jpeg";
+  let members = [];
+  let stream = null;
 
   window.onload = () => {
     const k = localStorage.getItem("g_key");
@@ -77,35 +76,66 @@
     alert("✅ API Key সেভ হয়েছে!");
   }
 
-  function copyBm() {
-    const bm = "javascript:(()=>{var s=document.createElement('script');s.src='https://opdarturaja.github.io/Atu/fill.js?v='+Date.now();document.body.appendChild(s);})();";
-    navigator.clipboard.writeText(bm).then(() => alert("✅ কপি হয়েছে! এখন Chrome-এ পেজটি Bookmark করে Edit-এ গিয়ে Name: dss এবং URL-এ এটি পেস্ট করুন।"));
+  // ছোট ফ্রেমে ক্যামেরা চালু/বন্ধ (স্ক্রিন রোটেট হবে না)
+  async function toggleCam() {
+    const wrap = document.getElementById("camWrap");
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      wrap.style.display = "none";
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      document.getElementById("video").srcObject = stream;
+      wrap.style.display = "block";
+    } catch (e) {
+      alert("ক্যামেরা চালু করা যায়নি: " + e.message);
+    }
   }
 
-  async function readImg(e) {
-    const f = e.target.files[0];
-    if (!f) return;
-    mime = f.type || "image/jpeg";
-    const r = new FileReader();
-    r.onload = () => {
-      img64 = r.result.split(",")[1];
-      document.getElementById("reBtn").style.display = "block";
-      scan();
-    };
-    r.readAsDataURL(f);
+  function snapPhoto() {
+    if (members.length >= 10) return alert("সর্বোচ্চ ১০ জন সদস্য যোগ করা যাবে!");
+    const v = document.getElementById("video");
+    const c = document.getElementById("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    const b64 = c.toDataURL("image/jpeg", 0.85).split(",")[1];
+    processImage(b64, "image/jpeg");
   }
 
-  async function scan() {
+  async function handleFiles(e) {
+    const files = Array.from(e.target.files);
+    for (const f of files) {
+      if (members.length >= 10) {
+        alert("সর্বোচ্চ ১০ জন পূর্ণ হয়েছে!");
+        break;
+      }
+      const b64 = await new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => res(r.result.split(",")[1]);
+        r.readAsDataURL(f);
+      });
+      await processImage(b64, f.type || "image/jpeg");
+    }
+    e.target.value = "";
+  }
+
+  async function processImage(img64, mime) {
     const key = document.getElementById("apiKey").value.trim();
     if (!key) return alert("আগে API Key দিন!");
     const st = document.getElementById("status");
-    document.getElementById("msg").innerText = "";
 
-    const prompt = `Extract Bangladesh NID/Birth cert data as JSON ONLY: {"nameBn":"Bengali name","nameEn":"English name in CAPS","nid":"digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+    const prompt = `Extract Bangladesh NID or Birth Registration card details strictly as JSON:
+{"nameBn":"Full name in Bengali","nameEn":"Full name in English CAPS","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
 
     for (const m of MODELS) {
       st.style.color = "#1d4ed8";
-      st.innerText = "⏳ স্ক্যান হচ্ছে (" + m + ")...";
+      st.innerText = `⏳ সদস্য #${members.length + 2} স্ক্যান হচ্ছে (${m})...`;
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
           method: "POST",
@@ -118,31 +148,72 @@
         const j = await res.json();
         if (j.error) continue;
         const d = JSON.parse(j.candidates[0].content.parts[0].text);
-        document.getElementById("nameBn").value = d.nameBn || "";
-        document.getElementById("nameEn").value = d.nameEn || "";
-        document.getElementById("nid").value = d.nid || "";
-        document.getElementById("dob").value = d.dob || "";
-        if (d.gender) document.getElementById("gender").value = d.gender;
+        members.push({
+          nameBn: d.nameBn || "",
+          nameEn: d.nameEn || "",
+          fatherBn: d.fatherBn || "",
+          motherBn: d.motherBn || "",
+          nid: d.nid || "",
+          dob: d.dob || "",
+          gender: d.gender || "নারী"
+        });
+        renderList();
         st.style.color = "#059669";
-        st.innerText = "✅ স্ক্যান শেষ! এখন নিচের সবুজ বাটনে চাপুন।";
+        st.innerText = `✅ মোট ${members.length} জন সদস্য যোগ হয়েছে! আরও ছবি তুলুন বা নিচে কপি করুন।`;
         return;
       } catch (e) {}
     }
     st.style.color = "#dc2626";
-    st.innerText = "❌ সমস্যা হয়েছে, আবার চেষ্টা করুন।";
+    st.innerText = "❌ স্ক্যান ব্যর্থ হয়েছে, আবার চেষ্টা করুন।";
   }
 
-  function copyData() {
-    const payload = {
-      __dss: true,
-      nameBn: document.getElementById("nameBn").value.trim(),
-      nameEn: document.getElementById("nameEn").value.trim(),
-      nid: document.getElementById("nid").value.trim(),
-      dob: document.getElementById("dob").value.trim(),
-      gender: document.getElementById("gender").value
-    };
+  function renderList() {
+    const list = document.getElementById("memberList");
+    const act = document.getElementById("actionArea");
+    if (members.length === 0) {
+      list.innerHTML = "";
+      act.style.display = "none";
+      return;
+    }
+    act.style.display = "block";
+    list.innerHTML = members.map((m, i) => `
+      <div class="member-card">
+        <div class="member-head">
+          <span>👤 ফর্মের সদস্য - ${i + 2}</span>
+          <button class="btn red" onclick="removeMember(${i})">বাদ দিন</button>
+        </div>
+        <div class="grid2">
+          <input value="${m.nameBn}" placeholder="নাম (বাংলা)" onchange="members[${i}].nameBn=this.value" />
+          <input value="${m.nameEn}" placeholder="নাম (ইংরেজি)" onchange="members[${i}].nameEn=this.value" />
+          <input value="${m.fatherBn}" placeholder="পিতার নাম (বাংলা)" onchange="members[${i}].fatherBn=this.value" />
+          <input value="${m.motherBn}" placeholder="মাতার নাম (বাংলা)" onchange="members[${i}].motherBn=this.value" />
+          <input value="${m.nid}" placeholder="NID / জন্মনিবন্ধন" onchange="members[${i}].nid=this.value" />
+          <input value="${m.dob}" placeholder="জন্ম তারিখ (DD/MM/YYYY)" onchange="members[${i}].dob=this.value" />
+        </div>
+        <select onchange="members[${i}].gender=this.value" style="margin:0;">
+          <option value="নারী" ${m.gender === 'নারী' ? 'selected' : ''}>নারী</option>
+          <option value="পুরুষ" ${m.gender === 'পুরুষ' ? 'selected' : ''}>পুরুষ</option>
+        </select>
+      </div>
+    `).join("");
+  }
+
+  function removeMember(idx) {
+    members.splice(idx, 1);
+    renderList();
+  }
+
+  function clearAll() {
+    members = [];
+    renderList();
+    document.getElementById("status").innerText = "";
+    document.getElementById("msg").innerText = "";
+  }
+
+  function copyAllMembers() {
+    const payload = { __dssMulti: true, members };
     navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
-      document.getElementById("msg").innerText = "✅ কপি হয়েছে! এখন ফর্মের পেজে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।";
+      document.getElementById("msg").innerText = `✅ ${members.length} জন সদস্যের তথ্য কপি হয়েছে! এখন ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
     });
   }
 </script>
