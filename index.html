@@ -1,268 +1,157 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fast NID & Birth Scanner</title>
-  <style>
-    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
-    body { margin: 0; padding: 12px; background: #f3f4f6; color: #111827; }
-    .box { max-width: 640px; margin: 0 auto; background: #fff; padding: 16px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-    h3 { margin: 0 0 10px; color: #1d4ed8; font-size: 16px; }
-    input, select { width: 100%; padding: 9px; margin-bottom: 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
-    .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; margin-bottom: 8px; }
-    .blue { background: #2563eb; color: #fff; }
-    .green { background: #059669; color: #fff; font-size: 16px; padding: 14px; }
-    .red { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; width: auto; margin: 0; }
-    .gray { background: #e5e7eb; color: #111827; font-size: 14px; }
-    .row { display: flex; gap: 8px; align-items: center; }
-
-    .cam-wrap { display: none; background: #111; border: 3px solid #111; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
-    #video { width: 100%; height: 240px; object-fit: cover; display: block; background: #000; }
-    .cam-btn { width: 100%; background: #059669; color: #fff; border: none; padding: 13px; font-size: 16px; font-weight: bold; cursor: pointer; }
-
-    #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; font-size: 14px; }
-    .member-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-    .member-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; color: #1e40af; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .help { background: #eff6ff; padding: 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; border-left: 4px solid #2563eb; margin-top: 12px; }
-  </style>
-</head>
-<body>
-<div class="box">
-  <h3>১. API Key (একবার সেভ করুন)</h3>
-  <div class="row">
-    <input type="password" id="apiKey" placeholder="Gemini API Key দিন" style="margin:0;" />
-    <button class="btn blue" style="width:100px; margin:0;" onclick="saveKey()">Save</button>
-  </div>
-
-  <h3 style="margin-top:14px;">২. NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ৯ জন, মোট ১০ জন)</h3>
-  <div class="row">
-    <input type="file" id="fileInp" accept="image/*" multiple style="display:none" onchange="handleFiles(event)" />
-    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি</button>
-    <button class="btn blue" id="camToggleBtn" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
-  </div>
-
-  <div class="cam-wrap" id="camWrap">
-    <video id="video" autoplay playsinline muted></video>
-    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও স্ক্যান করুন</button>
-  </div>
-  <canvas id="canvas" style="display:none;"></canvas>
-
-  <div id="status"></div>
-  <div id="memberList"></div>
-
-  <div id="actionArea" style="display:none;">
-    <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন</button>
-    <button class="btn gray" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
-    <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-top:6px;"></div>
-  </div>
-
-  <div class="help">
-    <b>ট্যাবলেটে ১ বার বুকমার্ক সেটআপ:</b> নিচের বাটনে ট্যাপ করে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
-    <button class="btn gray" style="margin-top:8px; margin-bottom:0;" onclick="copyBm()">📋 ট্যাবলেট বুকমার্ক কোড কপি করুন</button>
-  </div>
-</div>
-
-<script>
-  const MODELS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview"];
-  let members = [];
-  let stream = null;
-  let activeScans = 0;
-
-  window.onload = () => {
-    const k = localStorage.getItem("g_key");
-    if (k) document.getElementById("apiKey").value = k;
-  };
-
-  function saveKey() {
-    localStorage.setItem("g_key", document.getElementById("apiKey").value.trim());
-    alert("✅ API Key সেভ হয়েছে!");
-  }
-
-  function copyBm() {
-    const bm = "javascript:(()=>{var s=document.createElement('script');s.src='https://opdarturaja.github.io/Atu/fill.js?v='+Date.now();document.body.appendChild(s);})();";
-    navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে!"));
-  }
-
-  function compressImage(source, w, h) {
-    if (!w || !h) return null;
-    const maxDim = 1280;
-    let nw = w, nh = h;
-    if (w > maxDim || h > maxDim) {
-      if (w > h) { nh = Math.round((h * maxDim) / w); nw = maxDim; }
-      else { nw = Math.round((w * maxDim) / h); nh = maxDim; }
-    }
-    const c = document.getElementById("canvas");
-    c.width = nw;
-    c.height = nh;
-    c.getContext("2d").drawImage(source, 0, 0, nw, nh);
-    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
-  }
-
-  async function toggleCam() {
-    const wrap = document.getElementById("camWrap");
-    const btn = document.getElementById("camToggleBtn");
-    if (stream) {
-      stream.getTracks().forEach(t => t.stop());
-      stream = null;
-      wrap.style.display = "none";
-      btn.innerText = "📷 ক্যামেরা চালু করুন";
-      return;
-    }
+(() => {
+  const fillForm = async () => {
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-      const v = document.getElementById("video");
-      v.srcObject = stream;
-      await v.play();
-      wrap.style.display = "block";
-      btn.innerText = "❌ ক্যামেরা বন্ধ করুন";
-    } catch (e) {
-      alert("ক্যামেরা চালু করা যায়নি: " + e.message);
-    }
-  }
-
-  function snapPhoto() {
-    if (members.length + activeScans >= 9) return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
-    const v = document.getElementById("video");
-    if (!v.videoWidth || !v.videoHeight) {
-      return alert("ক্যামেরা এখনো পুরোপুরি চালু হয়নি, ১ সেকেন্ড অপেক্ষা করে আবার চাপুন!");
-    }
-    const b64 = compressImage(v, v.videoWidth, v.videoHeight);
-    if (!b64) return alert("ছবি ক্যাপচার হয়নি, আবার চাপুন!");
-    processImage(b64);
-  }
-
-  async function handleFiles(e) {
-    const files = Array.from(e.target.files);
-    e.target.value = "";
-    for (const f of files) {
-      if (members.length + activeScans >= 9) {
-        alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) পূর্ণ হয়েছে!");
-        break;
+      const txt = await navigator.clipboard.readText();
+      const data = JSON.parse(txt);
+      if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
+        return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
-      const img = await new Promise(res => {
-        const i = new Image();
-        i.onload = () => res(i);
-        i.src = URL.createObjectURL(f);
-      });
-      const b64 = compressImage(img, img.width, img.height);
-      URL.revokeObjectURL(img.src);
-      if (b64) processImage(b64);
-    }
-  }
 
-  async function processImage(img64) {
-    const key = document.getElementById("apiKey").value.trim();
-    if (!key) return alert("আগে API Key দিন!");
-    const st = document.getElementById("status");
-    activeScans++;
-    st.style.color = "#1d4ed8";
-    st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+      const list = data.members.slice(0, 10);
+      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      const setVal = (el, val) => {
+        if (!el || !val) return;
+        el.focus();
+        nativeSetter.call(el, val);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        el.blur();
+      };
 
-    const prompt = `Extract Bangladesh NID or Birth Registration card text. Return ONLY valid JSON without markdown:
-{"nameBn":"Full name in Bengali","nameEn":"FULL NAME IN ENGLISH","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+      // শুধুমাত্র টাইপ করার যোগ্য আসল টেক্সট ইনপুট নেওয়া (ড্রপডাউনের readonly ইনপুট বাদ দিয়ে)
+      const allInputs = Array.from(document.querySelectorAll('input')).filter(e =>
+        !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
+        !e.readOnly &&
+        e.getAttribute('aria-haspopup') !== 'listbox' &&
+        e.offsetWidth > 40
+      );
 
-    let errors = [];
+      const bodyTxt = document.body.innerText || '';
+      const isStep2 = /সদস্য\s*-\s*(১|1|২|2)/.test(bodyTxt);
 
-    for (const m of MODELS) {
-      try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: img64 } }] }],
-            generationConfig: { temperature: 0.1 }
-          })
-        });
-        const j = await res.json();
-        if (j.error) {
-          errors.push(m + ": " + (j.error.message || JSON.stringify(j.error)));
-          continue;
+      // ১ম ধাপ (যাচাইকরণ পেজ)
+      if (!isStep2) {
+        const m = list[0];
+        if (allInputs.length >= 5) {
+          setVal(allInputs[1], m.nameBn);
+          setVal(allInputs[2], m.nameEn);
+          setVal(allInputs[3], m.nid);
+          setVal(allInputs[4], m.dob);
         }
-        let rawText = j.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        rawText = rawText.replace(/```json|```/gi, "").trim();
-        const d = JSON.parse(rawText);
-
-        members.push({
-          nameBn: d.nameBn || "",
-          nameEn: d.nameEn || "",
-          fatherBn: d.fatherBn || "",
-          motherBn: d.motherBn || "",
-          nid: d.nid || "",
-          dob: d.dob || "",
-          gender: d.gender || "নারী"
-        });
-        activeScans--;
-        renderList();
-        if (activeScans === 0) {
-          st.style.color = "#059669";
-          st.innerText = `✅ মোট ${members.length} জন সদস্য প্রস্তুত!`;
-        } else {
-          st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+        const sel = Array.from(document.querySelectorAll('select, .v-select, .v-input__slot, [role="combobox"]')).find(e =>
+          (e.innerText || '').match(/নারী|পুরুষ|লিঙ্গ/)
+        );
+        if (sel && m.gender) {
+          sel.click();
+          setTimeout(() => {
+            const o = Array.from(document.querySelectorAll('.v-list-item, .v-list-item__title, li, option')).find(x =>
+              (x.innerText || '').trim() === m.gender
+            );
+            if (o) o.click();
+          }, 220);
         }
         return;
-      } catch (e) {
-        errors.push(m + ": " + e.message);
       }
+
+      // ২য় ধাপ: পেজের সব "সদস্য - ১", "সদস্য - ২"... হেডিং খুঁজে বের করা
+      const bnDigits = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+      const toBn = n => String(n).split('').map(d => bnDigits[d] || d).join('');
+
+      let memberHeaders = [];
+      for (let num = 1; num <= 10; num++) {
+        const regex = new RegExp(`^\\s*সদস্য\\s*-\\s*(${toBn(num)}|${num})(?:\\s|\\(|$)`);
+        const candidates = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,div,span,p,strong,b')).filter(el => {
+          const t = (el.innerText || '').trim();
+          return t.length < 40 && regex.test(t);
+        });
+        if (candidates.length > 0) {
+          memberHeaders.push({ num, el: candidates[candidates.length - 1] });
+        }
+      }
+
+      if (memberHeaders.length === 0) {
+        return alert('পেজে "সদস্য - ১" বা "সদস্য - ২" হেডিং পাওয়া যায়নি!');
+      }
+
+      let memberSections = memberHeaders.map((hdr, idx) => {
+        const nextHdrEl = idx + 1 < memberHeaders.length ? memberHeaders[idx + 1].el : null;
+        const secInputs = allInputs.filter(inp => {
+          const afterCurrent = (hdr.el.compareDocumentPosition(inp) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+          const beforeNext = !nextHdrEl || (nextHdrEl.compareDocumentPosition(inp) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+          return afterCurrent && beforeNext;
+        });
+        return { num: hdr.num, el: hdr.el, nextEl: nextHdrEl, inputs: secInputs };
+      });
+
+      // ইতিমধ্যে পূরণ করা সদস্য বাদ দিয়ে প্রথম ফাঁকা সদস্য থেকে শুরু করা
+      const emptySections = memberSections.filter(sec => {
+        return sec.inputs.length > 0 && (sec.inputs[0].value || '').trim().length === 0;
+      });
+
+      if (emptySections.length === 0) {
+        return alert('সবগুলো খোলা সদস্যের ঘর ইতিমধ্যে পূরণ করা আছে! নতুন সদস্য যোগ করুন।');
+      }
+
+      const allDropdowns = Array.from(document.querySelectorAll('select, .v-select, .v-input__slot, [role="combobox"]')).filter(e => e.offsetWidth > 40);
+
+      list.forEach((m, i) => {
+        const sec = emptySections[i];
+        if (!sec) return;
+
+        // ইনপুট ক্রম: [0]=বাংলা নাম, [1]=ইংরেজি নাম, [2]=পিতার নাম, [3]=মাতার নাম, [4]=জন্ম তারিখ, [5]=NID/জন্মনিবন্ধন
+        const inps = sec.inputs;
+        if (inps[0]) setVal(inps[0], m.nameBn);
+        if (inps[1]) setVal(inps[1], m.nameEn);
+        if (inps[2]) setVal(inps[2], m.fatherBn);
+        if (inps[3]) setVal(inps[3], m.motherBn);
+        if (inps[4]) setVal(inps[4], m.dob);
+        if (inps[5]) setVal(inps[5], m.nid);
+
+        // "খানা প্রধানের সাথে সম্পর্ক" ড্রপডাউন বাদ দিয়ে শুধুমাত্র "লিঙ্গ" সিলেক্ট করা
+        const secDropdowns = allDropdowns.filter(dd => {
+          const afterCurrent = (sec.el.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+          const beforeNext = !sec.nextEl || (sec.nextEl.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+          return afterCurrent && beforeNext;
+        });
+
+        // ১মটি (secDropdowns[0]) হলো "খানা প্রধানের সাথে সম্পর্ক"—তাই ওটায় হাত না দিয়ে ২য়টি (secDropdowns[1] = লিঙ্গ) নেওয়া হচ্ছে
+        const genderBox = secDropdowns[1];
+        if (genderBox && m.gender) {
+          if (genderBox.tagName === 'SELECT') {
+            const opt = Array.from(genderBox.options).find(o => o.text.trim() === m.gender);
+            if (opt) { genderBox.value = opt.value; genderBox.dispatchEvent(new Event('change', { bubbles: true })); }
+          } else {
+            setTimeout(() => {
+              genderBox.click();
+              setTimeout(() => {
+                const opts = Array.from(document.querySelectorAll('.v-list-item, .v-list-item__title, li, option'));
+                const match = opts.find(o => (o.innerText || '').trim() === m.gender);
+                if (match) match.click();
+              }, 220);
+            }, i * 500);
+          }
+        }
+      });
+    } catch (e) {
+      alert('অনুমতি দিন (Allow): ' + e.message);
     }
-    activeScans--;
-    st.style.color = "#dc2626";
-    st.innerText = "❌ স্ক্যান ব্যর্থ:\n" + errors.join(" | ");
-  }
+  };
 
-  function renderList() {
-    const list = document.getElementById("memberList");
-    const act = document.getElementById("actionArea");
-    if (members.length === 0) {
-      list.innerHTML = "";
-      act.style.display = "none";
-      return;
-    }
-    act.style.display = "block";
-    list.innerHTML = members.map((m, i) => `
-      <div class="member-card">
-        <div class="member-head">
-          <span>👤 সদস্য #${i + 1}</span>
-          <button class="btn red" onclick="removeMember(${i})">বাদ দিন</button>
-        </div>
-        <div class="grid2">
-          <input value="${m.nameBn}" placeholder="নাম (বাংলা)" onchange="members[${i}].nameBn=this.value" />
-          <input value="${m.nameEn}" placeholder="নাম (ইংরেজি)" onchange="members[${i}].nameEn=this.value" />
-          <input value="${m.fatherBn}" placeholder="পিতার নাম (বাংলা)" onchange="members[${i}].fatherBn=this.value" />
-          <input value="${m.motherBn}" placeholder="মাতার নাম (বাংলা)" onchange="members[${i}].motherBn=this.value" />
-          <input value="${m.nid}" placeholder="NID / জন্মনিবন্ধন" onchange="members[${i}].nid=this.value" />
-          <input value="${m.dob}" placeholder="জন্ম তারিখ (DD/MM/YYYY)" onchange="members[${i}].dob=this.value" />
-        </div>
-        <select onchange="members[${i}].gender=this.value" style="margin:0;">
-          <option value="নারী" ${m.gender === 'নারী' ? 'selected' : ''}>নারী</option>
-          <option value="পুরুষ" ${m.gender === 'পুরুষ' ? 'selected' : ''}>পুরুষ</option>
-        </select>
-      </div>
-    `).join("");
-  }
-
-  function removeMember(idx) {
-    members.splice(idx, 1);
-    renderList();
-  }
-
-  function clearAll() {
-    members = [];
-    renderList();
-    document.getElementById("status").innerText = "";
-    document.getElementById("msg").innerText = "";
-  }
-
-  function copyAllMembers() {
-    const payload = { __dssMulti: true, members: members.slice(0, 9) };
-    navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
-      document.getElementById("msg").innerText = `✅ ${members.length} জন কপি হয়েছে! ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
+  if (!document.hasFocus()) {
+    const old = document.getElementById('dss-tap-btn');
+    if (old) old.remove();
+    const btn = document.createElement('button');
+    btn.id = 'dss-tap-btn';
+    btn.innerText = '⚡ এখানে ট্যাপ করে ফর্ম পূরণ করুন';
+    Object.assign(btn.style, {
+      position: 'fixed', top: '20px', left: '50%', transform: 'translateX(-50%)',
+      zIndex: '999999', background: '#059669', color: '#fff', border: '3px solid #fff',
+      padding: '16px 26px', borderRadius: '12px', fontSize: '18px', fontWeight: 'bold',
+      boxShadow: '0 6px 20px rgba(0,0,0,0.4)', cursor: 'pointer'
     });
+    btn.onclick = () => { btn.remove(); fillForm(); };
+    document.body.appendChild(btn);
+  } else {
+    fillForm();
   }
-</script>
-</body>
-</html>
+})();
