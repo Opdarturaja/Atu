@@ -120,11 +120,11 @@
       gender: document.getElementById("gender").value
     };
 
-    // এই ছোট্ট কোডটি কপি হবে যা সরাসরি ফর্ম পূরণ করবে
-    const code = `(()=>{const d=${JSON.stringify(data)};const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;const f=(e,v)=>{if(!e||!v)return;e.focus();s.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.blur();};const inp=Array.from(document.querySelectorAll('input')).filter(e=>!['hidden','radio','checkbox','submit','button','file'].includes(e.type)&&e.offsetWidth>50);if(inp.length>=4){f(inp[0],d.nameBn);f(inp[1],d.nameEn);f(inp[2],d.nid);f(inp[3],d.dob);}const sel=Array.from(document.querySelectorAll('.v-select,.v-input__slot,select')).find(e=>(e.innerText||'').match(/নারী|পুরুষ|লিঙ্গ/));if(sel){sel.click();setTimeout(()=>{const o=Array.from(document.querySelectorAll('.v-list-item,.v-list-item__title,option')).find(x=>(x.innerText||'').trim()===d.gender);if(o)o.click();},250);}})();`;
+    // ১ ঘর নিচে নামিয়ে সঠিক বক্সে (inp[1], inp[2], inp[3], inp[4]) বসানোর কোড
+    const code = `(()=>{const d=${JSON.stringify(data)};const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;const f=(e,v)=>{if(!e||!v)return;e.focus();s.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.blur();};const inp=Array.from(document.querySelectorAll('input')).filter(e=>!['hidden','radio','checkbox','submit','button','file'].includes(e.type)&&e.offsetWidth>50);if(inp.length>=5){f(inp[1],d.nameBn);f(inp[2],d.nameEn);f(inp[3],d.nid);f(inp[4],d.dob);}const sel=Array.from(document.querySelectorAll('.v-select,.v-input__slot,select')).find(e=>(e.innerText||'').match(/নারী|পুরুষ|লিঙ্গ/));if(sel){sel.click();setTimeout(()=>{const o=Array.from(document.querySelectorAll('.v-list-item,.v-list-item__title,option')).find(x=>(x.innerText||'').trim()===d.gender);if(o)o.click();},250);}})();`;
 
     navigator.clipboard.writeText(code).then(() => {
-      document.getElementById("msg").innerText = "✅ কপি হয়েছে! এখন ফর্মে গিয়ে পেস্ট করুন।";
+      document.getElementById("msg").innerText = "✅ কপি হয়েছে! এখন ফর্মের Console-এ পেস্ট করে Enter দিন।";
     });
   }
 </script>
