@@ -3,12 +3,11 @@
     try {
       const txt = await navigator.clipboard.readText();
       const data = JSON.parse(txt);
-      if (!data.__dssMulti || !Array.isArray(data.members)) {
+      if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
 
-      // সদস্য - ১ (আবেদনকারী) বাদ দিয়ে সর্বোচ্চ ৯ জন (সদস্য - ২ থেকে সদস্য - ১০ পর্যন্ত)
-      const list = data.members.slice(0, 9);
+      const list = data.members.slice(0, 10);
       const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
       const setVal = (el, val) => {
         if (!el || !val) return;
@@ -20,19 +19,65 @@
       };
 
       const allContainers = Array.from(document.querySelectorAll('div, section, form, .v-card'));
-      let filledCount = 0;
+      const bnDigits = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+      const toBn = n => String(n).split('').map(d => bnDigits[d] || d).join('');
+
+      // চেক করা হচ্ছে এটি সদস্য তালিকা পেজ (সদস্য - ১ / ২ আছে কি না) নাকি ১ম ধাপের যাচাই পেজ
+      const hasMemberSections = /সদস্য\s*-\s*(১|1|২|2)/.test(document.body.innerText || '');
+
+      if (!hasMemberSections) {
+        // ১ম ধাপ (যাচাইকরণ পেজ): প্রথম স্ক্যান করা ব্যক্তির তথ্য বসাবে
+        const m = list[0];
+        const inp = Array.from(document.querySelectorAll('input')).filter(e =>
+          !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 50
+        );
+        if (inp.length >= 5) {
+          setVal(inp[1], m.nameBn);
+          setVal(inp[2], m.nameEn);
+          setVal(inp[3], m.nid);
+          setVal(inp[4], m.dob);
+        }
+        const sel = Array.from(document.querySelectorAll('.v-select,.v-input__slot,select')).find(e =>
+          (e.innerText || '').match(/নারী|পুরুষ|লিঙ্গ/)
+        );
+        if (sel && m.gender) {
+          sel.click();
+          setTimeout(() => {
+            const o = Array.from(document.querySelectorAll('.v-list-item,.v-list-item__title,option')).find(x =>
+              (x.innerText || '').trim() === m.gender
+            );
+            if (o) o.click();
+          }, 220);
+        }
+        return;
+      }
+
+      // ২য় ধাপ: সদস্য - ১ থেকে ১০ পর্যন্ত যেগুলো ইতিমধ্যে পূরণ করা আছে সেগুলো বাদ দিয়ে প্রথম ফাঁকা সদস্য থেকে শুরু করবে
+      let emptyBlocks = [];
+      for (let num = 1; num <= 10; num++) {
+        const regex = new RegExp(`সদস্য\\s*-\\s*(${toBn(num)}|${num})(?!\\d)`);
+        const matches = allContainers.filter(el => regex.test(el.innerText || ''));
+        const block = matches.sort((a, b) => a.innerText.length - b.innerText.length)[0];
+        if (!block) continue;
+
+        const inputs = Array.from(block.querySelectorAll('input')).filter(e =>
+          !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 40
+        );
+        // প্রথম ২টি ঘরের (বাংলা বা ইংরেজি নাম) কোনোটি পূরণ করা থাকলে এই সদস্যকে স্কিপ করবে
+        const isAlreadyFilled = inputs.slice(0, 2).some(inp => (inp.value || '').trim().length > 1);
+        if (!isAlreadyFilled && inputs.length > 0) {
+          emptyBlocks.push(block);
+        }
+      }
+
+      if (emptyBlocks.length === 0) {
+        return alert('ফর্মে কোনো ফাঁকা সদস্যের ঘর পাওয়া যায়নি! (সদস্য ১ থেকে ১০ পর্যন্ত সব পূরণ করা আছে অথবা নতুন সদস্য যোগ করা হয়নি)');
+      }
 
       list.forEach((m, idx) => {
-        const targetNum = idx + 2; // সদস্য - ২ থেকে সদস্য - ১০ পর্যন্ত
-        const bnDigits = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
-        const bnNum = String(targetNum).split('').map(d => bnDigits[d] || d).join('');
-        const headerRegex = new RegExp(`সদস্য\\s*-\\s*(${bnNum}|${targetNum})(?!\\d)`);
-
-        const blocks = allContainers.filter(el => headerRegex.test(el.innerText || ''));
-        const block = blocks.sort((a, b) => a.innerText.length - b.innerText.length)[0];
+        const block = emptyBlocks[idx];
         if (!block) return;
 
-        filledCount++;
         const inputs = Array.from(block.querySelectorAll('input')).filter(e =>
           !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 40
         );
@@ -61,10 +106,6 @@
           }, idx * 450);
         }
       });
-
-      if (filledCount === 0) {
-        alert('ফর্মে "সদস্য - ২" ঘরটি খুঁজে পাওয়া যায়নি! আগে ফর্মে সদস্য যোগ করুন বাটনে ক্লিক করুন।');
-      }
     } catch (e) {
       alert('অনুমতি দিন (Allow): ' + e.message);
     }
