@@ -65,7 +65,7 @@
 </div>
 
 <script>
-  const MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  const MODELS = ["gemini-3.5-flash-lite", "gemini-3-flash-preview"];
   let members = [];
   let stream = null;
   let activeScans = 0;
@@ -166,7 +166,7 @@
     const prompt = `Extract Bangladesh NID or Birth Registration card text. Return ONLY valid JSON without markdown:
 {"nameBn":"Full name in Bengali","nameEn":"FULL NAME IN ENGLISH","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
 
-    let lastErr = "Unknown error";
+    let errors = [];
 
     for (const m of MODELS) {
       try {
@@ -180,7 +180,7 @@
         });
         const j = await res.json();
         if (j.error) {
-          lastErr = j.error.message || JSON.stringify(j.error);
+          errors.push(m + ": " + (j.error.message || JSON.stringify(j.error)));
           continue;
         }
         let rawText = j.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -206,12 +206,12 @@
         }
         return;
       } catch (e) {
-        lastErr = e.message;
+        errors.push(m + ": " + e.message);
       }
     }
     activeScans--;
     st.style.color = "#dc2626";
-    st.innerText = "❌ স্ক্যান ব্যর্থ: " + lastErr;
+    st.innerText = "❌ স্ক্যান ব্যর্থ:\n" + errors.join(" | ");
   }
 
   function renderList() {
