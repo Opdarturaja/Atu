@@ -65,7 +65,7 @@
 </div>
 
 <script>
-  const MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+  const MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
   let members = [];
   let stream = null;
   let activeScans = 0;
@@ -87,7 +87,7 @@
 
   function compressImage(source, w, h) {
     if (!w || !h) return null;
-    const maxDim = 1280; // লেখা পরিষ্কার রাখার জন্য 1280px
+    const maxDim = 1280;
     let nw = w, nh = h;
     if (w > maxDim || h > maxDim) {
       if (w > h) { nh = Math.round((h * maxDim) / w); nw = maxDim; }
@@ -161,7 +161,7 @@
     const st = document.getElementById("status");
     activeScans++;
     st.style.color = "#1d4ed8";
-    st.innerText = `⚡ স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+    st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
 
     const prompt = `Extract Bangladesh NID or Birth Registration card text. Return ONLY valid JSON without markdown:
 {"nameBn":"Full name in Bengali","nameEn":"FULL NAME IN ENGLISH","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
@@ -202,7 +202,7 @@
           st.style.color = "#059669";
           st.innerText = `✅ মোট ${members.length} জন সদস্য প্রস্তুত!`;
         } else {
-          st.innerText = `⚡ স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+          st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
         }
         return;
       } catch (e) {
