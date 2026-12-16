@@ -18,15 +18,10 @@
         el.blur();
       };
 
-      const allContainers = Array.from(document.querySelectorAll('div, section, form, .v-card'));
-      const bnDigits = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
-      const toBn = n => String(n).split('').map(d => bnDigits[d] || d).join('');
+      const isStep2 = /সদস্য\s*-\s*(১|1|২|2)/.test(document.body.innerText || '');
 
-      // চেক করা হচ্ছে এটি সদস্য তালিকা পেজ (সদস্য - ১ / ২ আছে কি না) নাকি ১ম ধাপের যাচাই পেজ
-      const hasMemberSections = /সদস্য\s*-\s*(১|1|২|2)/.test(document.body.innerText || '');
-
-      if (!hasMemberSections) {
-        // ১ম ধাপ (যাচাইকরণ পেজ): প্রথম স্ক্যান করা ব্যক্তির তথ্য বসাবে
+      // ১ম ধাপ (যাচাইকরণ পেজ): ১ জনের তথ্য বসাবে
+      if (!isStep2) {
         const m = list[0];
         const inp = Array.from(document.querySelectorAll('input')).filter(e =>
           !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 50
@@ -52,49 +47,62 @@
         return;
       }
 
-      // ২য় ধাপ: সদস্য - ১ থেকে ১০ পর্যন্ত যেগুলো ইতিমধ্যে পূরণ করা আছে সেগুলো বাদ দিয়ে প্রথম ফাঁকা সদস্য থেকে শুরু করবে
-      let emptyBlocks = [];
-      for (let num = 1; num <= 10; num++) {
-        const regex = new RegExp(`সদস্য\\s*-\\s*(${toBn(num)}|${num})(?!\\d)`);
-        const matches = allContainers.filter(el => regex.test(el.innerText || ''));
-        const block = matches.sort((a, b) => a.innerText.length - b.innerText.length)[0];
-        if (!block) continue;
+      // ২য় ধাপ: পেজের সব দৃশ্যমান টেক্সট ইনপুট সিরিয়াল অনুযায়ী বের করা
+      const allInputs = Array.from(document.querySelectorAll('input')).filter(e =>
+        !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 40
+      );
 
-        const inputs = Array.from(block.querySelectorAll('input')).filter(e =>
-          !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 40
-        );
-        // প্রথম ২টি ঘরের (বাংলা বা ইংরেজি নাম) কোনোটি পূরণ করা থাকলে এই সদস্যকে স্কিপ করবে
-        const isAlreadyFilled = inputs.slice(0, 2).some(inp => (inp.value || '').trim().length > 1);
-        if (!isAlreadyFilled && inputs.length > 0) {
-          emptyBlocks.push(block);
+      // প্রতিটি সদস্যের শুরু হয় "সম্পূর্ণ নাম বাংলায় লিখুন" ঘর দিয়ে—সেগুলোর ইনডেক্স বের করা
+      let memberStartIndices = [];
+      allInputs.forEach((inp, idx) => {
+        const parentText = (inp.closest('.v-input, .form-group, div')?.parentElement?.innerText || '') + ' ' + (inp.closest('div')?.innerText || '');
+        if (parentText.includes('সম্পূর্ণ নাম বাংলায় লিখুন') || parentText.includes('সম্পূর্ণ নাম (বাংলা)')) {
+          // ডুপ্লিকেট এড়াতে আগের ইনডেক্সের চেয়ে অন্তত ৩ ঘর পরেরটি নেওয়া
+          if (memberStartIndices.length === 0 || idx - memberStartIndices[memberStartIndices.length - 1] >= 3) {
+            memberStartIndices.push(idx);
+          }
         }
+      });
+
+      // যে সদস্যদের "সম্পূর্ণ নাম বাংলায় লিখুন" ঘরটি ইতিমধ্যে পূরণ করা আছে সেগুলো বাদ দিয়ে ফাঁকা সদস্যগুলো নেওয়া
+      const emptyStartIndices = memberStartIndices.filter(startIdx => {
+        const bnVal = (allInputs[startIdx]?.value || '').trim();
+        return bnVal.length === 0;
+      });
+
+      if (emptyStartIndices.length === 0) {
+        return alert('ফর্মে কোনো ফাঁকা সদস্যের ঘর পাওয়া যায়নি! আগে "+ সদস্য যোগ করুন" বাটনে চাপ দিন।');
       }
 
-      if (emptyBlocks.length === 0) {
-        return alert('ফর্মে কোনো ফাঁকা সদস্যের ঘর পাওয়া যায়নি! (সদস্য ১ থেকে ১০ পর্যন্ত সব পূরণ করা আছে অথবা নতুন সদস্য যোগ করা হয়নি)');
-      }
+      // পেজের সব লিঙ্গ (Gender) ড্রপডাউন সিরিয়াল অনুযায়ী বের করা
+      const allGenderBoxes = Array.from(document.querySelectorAll('.v-select, .v-input__slot, select')).filter(s => {
+        const txt = (s.closest('div')?.parentElement?.innerText || '') + ' ' + (s.innerText || '');
+        return txt.includes('লিঙ্গ');
+      });
 
-      list.forEach((m, idx) => {
-        const block = emptyBlocks[idx];
-        if (!block) return;
+      // প্রতিটি ফাঁকা সদস্যের ঘরে সিরিয়াল অনুযায়ী তথ্য বসানো
+      list.forEach((m, i) => {
+        const startIdx = emptyStartIndices[i];
+        if (startIdx === undefined) return;
 
-        const inputs = Array.from(block.querySelectorAll('input')).filter(e =>
-          !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) && e.offsetWidth > 40
-        );
+        // এই সদস্যের জন্য বরাদ্দ ইনপুট ঘরগুলোর রেঞ্জ (পরবর্তী সদস্যের শুরুর আগ পর্যন্ত)
+        const nextMemberPos = memberStartIndices.indexOf(startIdx) + 1;
+        const endIdx = nextMemberPos < memberStartIndices.length ? memberStartIndices[nextMemberPos] : allInputs.length;
+        const memberInputs = allInputs.slice(startIdx, endIdx);
 
-        inputs.forEach(inp => {
-          const wrapper = inp.closest('.v-input, .form-group, div');
-          const labelTxt = (wrapper ? wrapper.innerText : '') + ' ' + (inp.placeholder || '');
-          if (labelTxt.includes('বাংলায় লিখুন') || labelTxt.includes('নাম (বাংলা)')) setVal(inp, m.nameBn);
-          else if (labelTxt.includes('ইংরেজিতে লিখুন') || labelTxt.includes('নাম (ইংরেজি)')) setVal(inp, m.nameEn);
-          else if (labelTxt.includes('পিতার নাম')) setVal(inp, m.fatherBn);
-          else if (labelTxt.includes('মাতার নাম')) setVal(inp, m.motherBn);
-          else if (labelTxt.includes('জন্ম তারিখ') || inp.placeholder === 'DD/MM/YYYY') setVal(inp, m.dob);
-          else if (labelTxt.includes('পরিচিতি') || labelTxt.includes('নিবন্ধন') || labelTxt.includes('এনআইডি')) setVal(inp, m.nid);
+        memberInputs.forEach((inp, subIdx) => {
+          const boxText = (inp.closest('.v-input, .form-group, div')?.parentElement?.innerText || '') + ' ' + (inp.placeholder || '');
+          if (subIdx === 0 || boxText.includes('বাংলায় লিখুন')) setVal(inp, m.nameBn);
+          else if (subIdx === 1 || boxText.includes('ইংরেজিতে লিখুন')) setVal(inp, m.nameEn);
+          else if (boxText.includes('পিতার নাম')) setVal(inp, m.fatherBn);
+          else if (boxText.includes('মাতার নাম')) setVal(inp, m.motherBn);
+          else if (boxText.includes('জন্ম তারিখ') || inp.placeholder === 'DD/MM/YYYY') setVal(inp, m.dob);
+          else if (boxText.includes('পরিচিতি') || boxText.includes('নিবন্ধন') || boxText.includes('এনআইডি')) setVal(inp, m.nid);
         });
 
-        const selects = Array.from(block.querySelectorAll('.v-select, .v-input__slot, select'));
-        const genderBox = selects.find(s => (s.innerText || '').includes('লিঙ্গ'));
+        // ওই সদস্যের সিরিয়াল অনুযায়ী লিঙ্গ (নারী / পুরুষ) সিলেক্ট করা
+        const memberSerial = memberStartIndices.indexOf(startIdx);
+        const genderBox = allGenderBoxes[memberSerial];
         if (genderBox && m.gender) {
           setTimeout(() => {
             genderBox.click();
@@ -103,7 +111,7 @@
               const match = opts.find(o => (o.innerText || '').trim() === m.gender);
               if (match) match.click();
             }, 220);
-          }, idx * 450);
+          }, i * 500);
         }
       });
     } catch (e) {
