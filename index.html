@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NID & Birth Reg Smart Auto-Fill</title>
+  <style>
+    :root {
+      --primary: #1a56db;
+      --primary-hover: #1e40af;
+      --success: #059669;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #111827;
+      --border: #d1d5db;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
+    .container { max-width: 780px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 20px; color: var(--primary); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    input[type="text"], input[type="password"], select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #374151; }
+    .btn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; width: 100%; font-size: 16px; padding: 14px; }
+    .btn-success:hover { background: #047857; }
+    .btn-outline { background: #e5e7eb; color: #111827; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+    .field-box { margin-bottom: 10px; }
+    .copy-mini {
+      float: right; font-size: 12px; color: var(--primary); cursor: pointer; background: none; border: none; font-weight: 600;
+    }
+    .status { font-size: 14px; font-weight: 600; margin-top: 8px; color: var(--primary); }
+    .guide-box {
+      background: #eff6ff; border-left: 4px solid var(--primary); padding: 12px; border-radius: 6px; font-size: 14px; line-height: 1.5;
+    }
+    code { background: #e5e7eb; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- API Key Section -->
+  <div class="card">
+    <h2>১. Gemini API Key সেটআপ</h2>
+    <div class="row">
+      <div style="flex: 1;">
+        <input type="password" id="apiKey" placeholder="আপনার Gemini API Key এখানে দিন..." />
+      </div>
+      <button class="btn btn-primary" onclick="saveKey()">Save Key</button>
+    </div>
+    <small style="color:#6b7280;">আপনার API Key ব্রাউজারে সেভ থাকবে।</small>
+  </div>
+
+  <!-- Upload / Scan Section -->
+  <div class="card">
+    <h2>২. NID বা জন্মনিবন্ধন ছবি আপলোড / স্ক্যান</h2>
+    <div class="row">
+      <input type="file" id="imageInput" accept="image/*" style="display:none" onchange="handleImage(event)" />
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none" onchange="handleImage(event)" />
+      <button class="btn btn-primary" onclick="document.getElementById('imageInput').click()">📁 ছবি আপলোড করুন</button>
+      <button class="btn btn-outline" onclick="document.getElementById('cameraInput').click()">📷 ক্যামেরা দিয়ে তুলুন</button>
+    </div>
+    <img id="preview" style="max-width:100%; max-height:220px; display:none; border-radius:8px; margin-top:10px;" />
+    <div id="status" class="status"></div>
+  </div>
+
+  <!-- Extracted Data & Auto-Fill Button -->
+  <div class="card">
+    <h2>৩. স্ক্যান করা তথ্য (প্রয়োজনে এডিট করতে পারবেন)</h2>
+    <div class="grid-2">
+      <div class="field-box">
+        <label>সম্পূর্ণ নাম (বাংলা) <button class="copy-mini" onclick="copyText('nameBn')">Copy</button></label>
+        <input type="text" id="nameBn" placeholder="বাংলা নাম" />
+      </div>
+      <div class="field-box">
+        <label>সম্পূর্ণ নাম (ইংরেজি) <button class="copy-mini" onclick="copyText('nameEn')">Copy</button></label>
+        <input type="text" id="nameEn" placeholder="English Name" />
+      </div>
+      <div class="field-box">
+        <label>NID / জন্মনিবন্ধন নম্বর <button class="copy-mini" onclick="copyText('nidNumber')">Copy</button></label>
+        <input type="text" id="nidNumber" placeholder="10, 13 বা 17 ডিজিট" />
+      </div>
+      <div class="field-box">
+        <label>জন্ম তারিখ (DD/MM/YYYY) <button class="copy-mini" onclick="copyText('dob')">Copy</button></label>
+        <input type="text" id="dob" placeholder="DD/MM/YYYY" />
+      </div>
+      <div class="field-box">
+        <label>লিঙ্গ (Gender)</label>
+        <select id="gender">
+          <option value="নারী">নারী (Female)</option>
+          <option value="পুরুষ">পুরুষ (Male)</option>
+          <option value="তৃতীয় লিঙ্গ">তৃতীয় লিঙ্গ (Other)</option>
+        </select>
+      </div>
+      <div class="field-box">
+        <label>পিতার নাম (বাংলা/ইংরেজি) <button class="copy-mini" onclick="copyText('fatherName')">Copy</button></label>
+        <input type="text" id="fatherName" placeholder="পিতার নাম" />
+      </div>
+      <div class="field-box">
+        <label>মাতার নাম (বাংলা/ইংরেজি) <button class="copy-mini" onclick="copyText('motherName')">Copy</button></label>
+        <input type="text" id="motherName" placeholder="মাতার নাম" />
+      </div>
+      <div class="field-box">
+        <label>ঠিকানা <button class="copy-mini" onclick="copyText('address')">Copy</button></label>
+        <input type="text" id="address" placeholder="ঠিকানা" />
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <button class="btn btn-success" onclick="copyAutoFillScript()">⚡ Copy Auto-Fill Code (ফর্মে বসানোর জন্য কপি করুন)</button>
+      <div id="copyMsg" style="color:#059669; font-weight:bold; margin-top:8px; text-align:center;"></div>
+    </div>
+  </div>
+
+  <!-- One-time Bookmarklet Setup -->
+  <div class="card">
+    <h2>৪. ১-ক্লিক অটো-ফিল সেটআপ (মাত্র একবার করবেন)</h2>
+    <div class="guide-box">
+      ১. আপনার ব্রাউজারের বুকমার্ক বারে (Bookmark Bar) রাইট-ক্লিক করে <b>Add page...</b> দিন।<br>
+      ২. Name-এ লিখুন: <code>Auto Fill NID</code><br>
+      ৩. URL-এর জায়গায় নিচের কোডটি কপি করে পেস্ট করে Save দিন:<br><br>
+      <input type="text" id="bookmarkletCode" readonly onclick="this.select()" style="font-size:12px; background:#fff;" />
+      <button class="btn btn-outline" style="margin-top:6px; font-size:13px;" onclick="copyBookmarklet()">📋 Bookmark Code কপি করুন</button>
+      <br><br>
+      <b>ব্যবহারের নিয়ম:</b> প্রতিবার ছবি স্ক্যান করার পর সবুজ বাটনে (<b>Copy Auto-Fill Code</b>) ক্লিক করবেন, এরপর সরকারি ফর্মের পেজে গিয়ে বুকমার্কের <b>Auto Fill NID</b> বাটনে ক্লিক করলেই সব তথ্য অটো বসে যাবে!
+    </div>
+  </div>
+</div>
+
+<script>
+  // Load saved API key
+  window.onload = () => {
+    const saved = localStorage.getItem('gemini_api_key');
+    if (saved) document.getElementById('apiKey').value = saved;
+
+    // Generate universal bookmarklet that reads clipboard and fills Vue inputs
+    const bm = `javascript:(async()=>{try{const txt=await navigator.clipboard.readText();const d=JSON.parse(txt);if(!d.__nidAutoFill)return alert('আগে GitHub সাইট থেকে Copy Auto-Fill Code বাটনে ক্লিক করুন!');const setVal=(el,val)=>{if(!el||!val)return;el.focus();el.value=val;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));el.blur();};const fillByLabel=(keywords,val)=>{const labels=Array.from(document.querySelectorAll('label, .v-label, div, span'));for(const lb of labels){const t=(lb.innerText||'').trim();if(keywords.some(k=>t.includes(k))&&t.length<45){let container=lb.closest('.v-input')||lb.parentElement?.parentElement;let inp=container?container.querySelector('input:not([type="hidden"]):not([type="radio"])'):null;if(inp){setVal(inp,val);return true;}}}return false;};fillByLabel(['সম্পূর্ণ নাম (বাংলা)','নাম (বাংলা)'],d.nameBn);fillByLabel(['সম্পূর্ণ নাম (ইংরেজি)','নাম (ইংরেজি)'],d.nameEn);fillByLabel(['জাতীয় পরিচিতি নম্বর','জাতীয় পরিচিতি নম্বর','এনআইডি','জন্ম নিবন্ধন'],d.nidNumber);fillByLabel(['জন্ম তারিখ'],d.dob);fillByLabel(['পিতার নাম'],d.fatherName);fillByLabel(['মাতার নাম'],d.motherName);const selectBox=Array.from(document.querySelectorAll('.v-select, select')).find(el=>(el.innerText||'').includes('নারী')||(el.innerText||'').includes('পুরুষ')||(el.innerText||'').includes('লিঙ্গ'));if(selectBox&&d.gender){selectBox.click();setTimeout(()=>{const opts=Array.from(document.querySelectorAll('.v-list-item, .v-list-item__title, option'));const target=opts.find(o=>(o.innerText||'').trim()===d.gender);if(target)target.click();},250);}}catch(e){alert('Clipboard অনুমতি দিন বা Console-এ পেস্ট করুন: '+e.message);}})();`;
+    document.getElementById('bookmarkletCode').value = bm;
+  };
+
+  function saveKey() {
+    const key = document.getElementById('apiKey').value.trim();
+    if (!key) return alert('API Key দিন');
+    localStorage.setItem('gemini_api_key', key);
+    alert('API Key সেভ হয়েছে!');
+  }
+
+  function copyText(id) {
+    const val = document.getElementById(id).value;
+    navigator.clipboard.writeText(val);
+  }
+
+  function copyBookmarklet() {
+    const el = document.getElementById('bookmarkletCode');
+    el.select();
+    navigator.clipboard.writeText(el.value);
+    alert('Bookmark Code কপি হয়েছে! এখন ব্রাউজারের Bookmark Bar-এ Add Page করে URL-এ পেস্ট করুন।');
+  }
+
+  async function handleImage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const apiKey = document.getElementById('apiKey').value.trim();
+    if (!apiKey) return alert('প্রথমে উপরে আপনার Gemini API Key দিয়ে Save করুন!');
+
+    // Show preview
+    const preview = document.getElementById('preview');
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = 'block';
+
+    const status = document.getElementById('status');
+    status.innerText = '⏳ ছবি স্ক্যান করা হচ্ছে, একটু অপেক্ষা করুন...';
+
+    try {
+      const base64Data = await toBase64(file);
+      const mimeType = file.type || 'image/jpeg';
+
+      const prompt = `Extract information from this Bangladesh NID card or Birth Registration certificate image.
+Return ONLY valid JSON with these exact keys:
+{
+  "nameBn": "Full name in Bengali exactly as shown",
+  "nameEn": "Full name in English (if not present in image, transliterate from Bengali to English in CAPITAL letters)",
+  "nidNumber": "NID number or Birth Registration number (digits only, remove spaces)",
+  "dob": "Date of birth strictly in DD/MM/YYYY format (e.g. 06/05/2003)",
+  "gender": "Predict gender in Bengali: either 'নারী' or 'পুরুষ' based on photo, title (মোছাঃ/বেগম/আক্তার = নারী, মোঃ/আব্দুল/উদ্দিন = পুরুষ), or text",
+  "fatherName": "Father's name as shown",
+  "motherName": "Mother's name as shown",
+  "address": "Full address if visible, otherwise empty string"
+}`;
+
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+
+      const result = await response.json();
+      if (result.error) throw new Error(result.error.message);
+
+      const rawText = result.candidates[0].content.parts[0].text;
+      const data = JSON.parse(rawText);
+
+      document.getElementById('nameBn').value = data.nameBn || '';
+      document.getElementById('nameEn').value = data.nameEn || '';
+      document.getElementById('nidNumber').value = data.nidNumber || '';
+      document.getElementById('dob').value = data.dob || '';
+      if (data.gender) document.getElementById('gender').value = data.gender;
+      document.getElementById('fatherName').value = data.fatherName || '';
+      document.getElementById('motherName').value = data.motherName || '';
+      document.getElementById('address').value = data.address || '';
+
+      status.innerText = '✅ স্ক্যান সম্পন্ন! এখন নিচের সবুজ বাটনে ক্লিক করুন।';
+    } catch (err) {
+      status.innerText = '❌ সমস্যা হয়েছে: ' + err.message;
+    }
+  }
+
+  function toBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = error => reject(error);
+    });
+  }
+
+  function copyAutoFillScript() {
+    const payload = {
+      __nidAutoFill: true,
+      nameBn: document.getElementById('nameBn').value.trim(),
+      nameEn: document.getElementById('nameEn').value.trim(),
+      nidNumber: document.getElementById('nidNumber').value.trim(),
+      dob: document.getElementById('dob').value.trim(),
+      gender: document.getElementById('gender').value,
+      fatherName: document.getElementById('fatherName').value.trim(),
+      motherName: document.getElementById('motherName').value.trim(),
+      address: document.getElementById('address').value.trim()
+    };
+
+    navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
+      document.getElementById('copyMsg').innerText = '✅ কপি হয়েছে! এখন সরকারি ফর্মের ট্যাবে গিয়ে বুকমার্কের "Auto Fill NID" বাটনে ক্লিক করুন!';
+    });
+  }
+</script>
+</body>
+</html>
