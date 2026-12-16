@@ -14,9 +14,9 @@
     .blue { background: #2563eb; color: #fff; }
     .green { background: #059669; color: #fff; font-size: 16px; padding: 14px; }
     .red { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; width: auto; margin: 0; }
+    .gray { background: #e5e7eb; color: #111827; font-size: 14px; }
     .row { display: flex; gap: 8px; align-items: center; }
 
-    /* ৩য় ছবির মতো ছোট লাইভ ক্যামেরা ফ্রেম */
     .cam-wrap { display: none; background: #111; border: 3px solid #111; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
     #video { width: 100%; height: 220px; object-fit: cover; display: block; }
     .cam-btn { width: 100%; background: #059669; color: #fff; border: none; padding: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
@@ -25,6 +25,7 @@
     .member-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
     .member-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; color: #1e40af; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .help { background: #eff6ff; padding: 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; border-left: 4px solid #2563eb; margin-top: 12px; }
   </style>
 </head>
 <body>
@@ -35,14 +36,13 @@
     <button class="btn blue" style="width:100px; margin:0;" onclick="saveKey()">Save</button>
   </div>
 
-  <h3 style="margin-top:14px;">২. পরিবারের সদস্যদের NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ১০ জন)</h3>
+  <h3 style="margin-top:14px;">২. বাকি সদস্যদের NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ৯ জন, মোট ১০ জন)</h3>
   <div class="row">
     <input type="file" id="fileInp" accept="image/*" multiple style="display:none" onchange="handleFiles(event)" />
     <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি (১ বা একাধিক)</button>
     <button class="btn blue" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
 
-  <!-- ছোট লাইভ ক্যামেরা বক্স (রোটেট হবে না) -->
   <div class="cam-wrap" id="camWrap">
     <video id="video" autoplay playsinline></video>
     <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও লিস্টে যোগ করুন</button>
@@ -50,14 +50,18 @@
   <canvas id="canvas" style="display:none;"></canvas>
 
   <div id="status"></div>
-
-  <!-- স্ক্যান করা সদস্যদের সিরিয়াল তালিকা -->
   <div id="memberList"></div>
 
   <div id="actionArea" style="display:none;">
-    <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন (সদস্য ২ থেকে বসবে)</button>
-    <button class="btn" style="background:#e5e7eb; color:#374151;" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
+    <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন (সদস্য ২ থেকে ১০ পর্যন্ত)</button>
+    <button class="btn gray" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
     <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-top:6px;"></div>
+  </div>
+
+  <!-- নিচের বুকমার্ক কপি সেকশন -->
+  <div class="help">
+    <b>ট্যাবলেটে ১ বার বুকমার্ক সেটআপ:</b> নিচের বাটনে ট্যাপ করে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
+    <button class="btn gray" style="margin-top:8px; margin-bottom:0;" onclick="copyBm()">📋 ট্যাবলেট বুকমার্ক কোড কপি করুন</button>
   </div>
 </div>
 
@@ -76,7 +80,11 @@
     alert("✅ API Key সেভ হয়েছে!");
   }
 
-  // ছোট ফ্রেমে ক্যামেরা চালু/বন্ধ (স্ক্রিন রোটেট হবে না)
+  function copyBm() {
+    const bm = "javascript:(()=>{var s=document.createElement('script');s.src='https://opdarturaja.github.io/Atu/fill.js?v='+Date.now();document.body.appendChild(s);})();";
+    navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে! এখন Chrome-এ পেজটি Bookmark করে Edit-এ গিয়ে Name: dss এবং URL-এ এটি পেস্ট করুন।"));
+  }
+
   async function toggleCam() {
     const wrap = document.getElementById("camWrap");
     if (stream) {
@@ -98,7 +106,7 @@
   }
 
   function snapPhoto() {
-    if (members.length >= 10) return alert("সর্বোচ্চ ১০ জন সদস্য যোগ করা যাবে!");
+    if (members.length >= 9) return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
     const v = document.getElementById("video");
     const c = document.getElementById("canvas");
     c.width = v.videoWidth;
@@ -111,8 +119,8 @@
   async function handleFiles(e) {
     const files = Array.from(e.target.files);
     for (const f of files) {
-      if (members.length >= 10) {
-        alert("সর্বোচ্চ ১০ জন পূর্ণ হয়েছে!");
+      if (members.length >= 9) {
+        alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) পূর্ণ হয়েছে!");
         break;
       }
       const b64 = await new Promise(res => {
@@ -135,7 +143,7 @@
 
     for (const m of MODELS) {
       st.style.color = "#1d4ed8";
-      st.innerText = `⏳ সদস্য #${members.length + 2} স্ক্যান হচ্ছে (${m})...`;
+      st.innerText = `⏳ সদস্য - ${members.length + 2} স্ক্যান হচ্ছে (${m})...`;
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`, {
           method: "POST",
@@ -159,7 +167,7 @@
         });
         renderList();
         st.style.color = "#059669";
-        st.innerText = `✅ মোট ${members.length} জন সদস্য যোগ হয়েছে! আরও ছবি তুলুন বা নিচে কপি করুন।`;
+        st.innerText = `✅ ${members.length} জন যোগ হয়েছে (ফর্মে সদস্য ২ থেকে ${members.length + 1} পর্যন্ত বসবে)।`;
         return;
       } catch (e) {}
     }
@@ -211,7 +219,7 @@
   }
 
   function copyAllMembers() {
-    const payload = { __dssMulti: true, members };
+    const payload = { __dssMulti: true, members: members.slice(0, 9) };
     navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
       document.getElementById("msg").innerText = `✅ ${members.length} জন সদস্যের তথ্য কপি হয়েছে! এখন ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
     });
