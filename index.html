@@ -18,8 +18,8 @@
     .row { display: flex; gap: 8px; align-items: center; }
 
     .cam-wrap { display: none; background: #111; border: 3px solid #111; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
-    #video { width: 100%; height: 220px; object-fit: cover; display: block; }
-    .cam-btn { width: 100%; background: #059669; color: #fff; border: none; padding: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    #video { width: 100%; height: 240px; object-fit: cover; display: block; background: #000; }
+    .cam-btn { width: 100%; background: #059669; color: #fff; border: none; padding: 13px; font-size: 16px; font-weight: bold; cursor: pointer; }
 
     #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; font-size: 14px; }
     .member-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
@@ -39,13 +39,13 @@
   <h3 style="margin-top:14px;">২. NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ৯ জন, মোট ১০ জন)</h3>
   <div class="row">
     <input type="file" id="fileInp" accept="image/*" multiple style="display:none" onchange="handleFiles(event)" />
-    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি (দ্রুত স্ক্যান)</button>
-    <button class="btn blue" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
+    <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি</button>
+    <button class="btn blue" id="camToggleBtn" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
 
   <div class="cam-wrap" id="camWrap">
-    <video id="video" autoplay playsinline></video>
-    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও দ্রুত স্ক্যান করুন</button>
+    <video id="video" autoplay playsinline muted></video>
+    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও স্ক্যান করুন</button>
   </div>
   <canvas id="canvas" style="display:none;"></canvas>
 
@@ -65,8 +65,7 @@
 </div>
 
 <script>
-  // সরাসরি সবচেয়ে দ্রুতগতির মডেলগুলো রাখা হয়েছে
-  const MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+  const MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
   let members = [];
   let stream = null;
   let activeScans = 0;
@@ -86,9 +85,9 @@
     navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে!"));
   }
 
-  // ছবি ছোট ও হালকা করে দ্রুত আপলোডের উপযোগী করা (Max 900px)
   function compressImage(source, w, h) {
-    const maxDim = 900;
+    if (!w || !h) return null;
+    const maxDim = 1280; // লেখা পরিষ্কার রাখার জন্য 1280px
     let nw = w, nh = h;
     if (w > maxDim || h > maxDim) {
       if (w > h) { nh = Math.round((h * maxDim) / w); nw = maxDim; }
@@ -98,24 +97,29 @@
     c.width = nw;
     c.height = nh;
     c.getContext("2d").drawImage(source, 0, 0, nw, nh);
-    return c.toDataURL("image/jpeg", 0.75).split(",")[1];
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
   }
 
   async function toggleCam() {
     const wrap = document.getElementById("camWrap");
+    const btn = document.getElementById("camToggleBtn");
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
       stream = null;
       wrap.style.display = "none";
+      btn.innerText = "📷 ক্যামেরা চালু করুন";
       return;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1024 }, height: { ideal: 600 } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       });
-      document.getElementById("video").srcObject = stream;
+      const v = document.getElementById("video");
+      v.srcObject = stream;
+      await v.play();
       wrap.style.display = "block";
+      btn.innerText = "❌ ক্যামেরা বন্ধ করুন";
     } catch (e) {
       alert("ক্যামেরা চালু করা যায়নি: " + e.message);
     }
@@ -124,7 +128,11 @@
   function snapPhoto() {
     if (members.length + activeScans >= 9) return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
     const v = document.getElementById("video");
+    if (!v.videoWidth || !v.videoHeight) {
+      return alert("ক্যামেরা এখনো পুরোপুরি চালু হয়নি, ১ সেকেন্ড অপেক্ষা করে আবার চাপুন!");
+    }
     const b64 = compressImage(v, v.videoWidth, v.videoHeight);
+    if (!b64) return alert("ছবি ক্যাপচার হয়নি, আবার চাপুন!");
     processImage(b64);
   }
 
@@ -143,8 +151,7 @@
       });
       const b64 = compressImage(img, img.width, img.height);
       URL.revokeObjectURL(img.src);
-      // একসাথে সবগুলো ছবি প্যারালাল স্ক্যানে পাঠানো হচ্ছে
-      processImage(b64);
+      if (b64) processImage(b64);
     }
   }
 
@@ -154,9 +161,12 @@
     const st = document.getElementById("status");
     activeScans++;
     st.style.color = "#1d4ed8";
-    st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+    st.innerText = `⚡ স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
 
-    const prompt = `Extract Bangladesh NID/Birth card JSON ONLY: {"nameBn":"Bengali name","nameEn":"ENGLISH CAPS","fatherBn":"Father Bengali","motherBn":"Mother Bengali","nid":"digits","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+    const prompt = `Extract Bangladesh NID or Birth Registration card text. Return ONLY valid JSON without markdown:
+{"nameBn":"Full name in Bengali","nameEn":"FULL NAME IN ENGLISH","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+
+    let lastErr = "Unknown error";
 
     for (const m of MODELS) {
       try {
@@ -165,12 +175,18 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: img64 } }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0 }
+            generationConfig: { temperature: 0.1 }
           })
         });
         const j = await res.json();
-        if (j.error) continue;
-        const d = JSON.parse(j.candidates[0].content.parts[0].text);
+        if (j.error) {
+          lastErr = j.error.message || JSON.stringify(j.error);
+          continue;
+        }
+        let rawText = j.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        rawText = rawText.replace(/```json|```/gi, "").trim();
+        const d = JSON.parse(rawText);
+
         members.push({
           nameBn: d.nameBn || "",
           nameEn: d.nameEn || "",
@@ -186,14 +202,16 @@
           st.style.color = "#059669";
           st.innerText = `✅ মোট ${members.length} জন সদস্য প্রস্তুত!`;
         } else {
-          st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+          st.innerText = `⚡ স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
         }
         return;
-      } catch (e) {}
+      } catch (e) {
+        lastErr = e.message;
+      }
     }
     activeScans--;
     st.style.color = "#dc2626";
-    st.innerText = "❌ একটি ছবি স্ক্যান ব্যর্থ হয়েছে, আবার দিন।";
+    st.innerText = "❌ স্ক্যান ব্যর্থ: " + lastErr;
   }
 
   function renderList() {
