@@ -46,6 +46,9 @@
     <button class="btn blue" id="camToggleBtn" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
 
+  <!-- সব তথ্য মুছুন বাটনটি এখন একদম উপরে -->
+  <button id="clearTopBtn" class="btn gray" style="display:none;" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
+
   <div class="cam-wrap" id="camWrap">
     <video id="video" autoplay playsinline muted></video>
     <button class="cam-btn" id="snapBtn" onclick="snapPhoto()">📸 ছবি তুলুন ও স্ক্যান করুন</button>
@@ -57,7 +60,6 @@
 
   <div id="actionArea" style="display:none;">
     <button class="btn green" onclick="copyAllMembers()">⚡ সব সদস্যের তথ্য কপি করুন</button>
-    <button class="btn gray" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
     <div id="msg" style="color:#059669; font-weight:bold; text-align:center; margin-top:6px;"></div>
   </div>
 
@@ -272,12 +274,15 @@ Rules:
   function renderList() {
     const list = document.getElementById("memberList");
     const act = document.getElementById("actionArea");
+    const clearTopBtn = document.getElementById("clearTopBtn");
     if (members.length === 0) {
       list.innerHTML = "";
       act.style.display = "none";
+      clearTopBtn.style.display = "none";
       return;
     }
     act.style.display = "block";
+    clearTopBtn.style.display = "block";
     list.innerHTML = members.map((m, i) => `
       <div class="member-card">
         <div class="member-head">
