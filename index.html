@@ -14,6 +14,7 @@
     .blue { background: #2563eb; color: #fff; }
     .green { background: #059669; color: #fff; font-size: 16px; padding: 14px; }
     .red { background: #dc2626; color: #fff; padding: 6px 10px; font-size: 12px; width: auto; margin: 0; }
+    .orange { background: #d97706; color: #fff; padding: 6px 10px; font-size: 12px; width: auto; margin: 0; }
     .gray { background: #e5e7eb; color: #111827; font-size: 14px; }
     .row { display: flex; gap: 8px; align-items: center; }
 
@@ -21,9 +22,10 @@
     #video { width: 100%; height: 240px; object-fit: cover; display: block; background: #000; }
     .cam-btn { width: 100%; background: #059669; color: #fff; border: none; padding: 13px; font-size: 16px; font-weight: bold; cursor: pointer; }
 
-    #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; font-size: 14px; }
+    #status { font-weight: bold; color: #1d4ed8; margin: 8px 0; text-align: center; font-size: 14px; white-space: pre-line; }
     .member-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-    .member-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; color: #1e40af; }
+    .member-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: bold; color: #1e40af; gap: 6px; flex-wrap: wrap; }
+    .head-btns { display: flex; gap: 6px; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .help { background: #eff6ff; padding: 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; border-left: 4px solid #2563eb; margin-top: 12px; }
   </style>
@@ -39,13 +41,14 @@
   <h3 style="margin-top:14px;">২. NID / জন্মনিবন্ধন যোগ করুন (সর্বোচ্চ ৯ জন, মোট ১০ জন)</h3>
   <div class="row">
     <input type="file" id="fileInp" accept="image/*" multiple style="display:none" onchange="handleFiles(event)" />
+    <input type="file" id="rescanInp" accept="image/*" style="display:none" onchange="handleRescanFile(event)" />
     <button class="btn blue" onclick="document.getElementById('fileInp').click()">📁 গ্যালারি</button>
     <button class="btn blue" id="camToggleBtn" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
 
   <div class="cam-wrap" id="camWrap">
     <video id="video" autoplay playsinline muted></video>
-    <button class="cam-btn" onclick="snapPhoto()">📸 ছবি তুলুন ও স্ক্যান করুন</button>
+    <button class="cam-btn" id="snapBtn" onclick="snapPhoto()">📸 ছবি তুলুন ও স্ক্যান করুন</button>
   </div>
   <canvas id="canvas" style="display:none;"></canvas>
 
@@ -59,7 +62,7 @@
   </div>
 
   <div class="help">
-    <b>ট্যাবলেটে ১ বার বুকমার্ক সেটআপ:</b> নিচের বাটনে ট্যাপ করে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
+    <b>ট্যাবলেটে ১ বার বুকমার্ক সেটআপ:</b> নিচের বাটনে ট্যাপ করে কোড কপি করুন, তারপর Chrome-এর <b>⋮ -> ☆ (Bookmark) -> Edit</b>-এ গিয়ে Name দিন <b>dss</b> এবং URL-এ পেস্ট করুন।
     <button class="btn gray" style="margin-top:8px; margin-bottom:0;" onclick="copyBm()">📋 ট্যাবলেট বুকমার্ক কোড কপি করুন</button>
   </div>
 </div>
@@ -69,6 +72,7 @@
   let members = [];
   let stream = null;
   let activeScans = 0;
+  let rescanTargetIndex = null;
 
   window.onload = () => {
     const k = localStorage.getItem("g_key");
@@ -77,17 +81,17 @@
 
   function saveKey() {
     localStorage.setItem("g_key", document.getElementById("apiKey").value.trim());
-    alert("✅ API Key সেভ হয়েছে!");
+    alert("✅ API Key সেভ হয়েছে!");
   }
 
   function copyBm() {
     const bm = "javascript:(()=>{var s=document.createElement('script');s.src='https://opdarturaja.github.io/Atu/fill.js?v='+Date.now();document.body.appendChild(s);})();";
-    navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে!"));
+    navigator.clipboard.writeText(bm).then(() => alert("✅ বুকমার্ক কোড কপি হয়েছে!"));
   }
 
   function compressImage(source, w, h) {
     if (!w || !h) return null;
-    const maxDim = 1280;
+    const maxDim = 1024;
     let nw = w, nh = h;
     if (w > maxDim || h > maxDim) {
       if (w > h) { nh = Math.round((h * maxDim) / w); nw = maxDim; }
@@ -97,17 +101,20 @@
     c.width = nw;
     c.height = nh;
     c.getContext("2d").drawImage(source, 0, 0, nw, nh);
-    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+    return c.toDataURL("image/jpeg", 0.80).split(",")[1];
   }
 
   async function toggleCam() {
     const wrap = document.getElementById("camWrap");
     const btn = document.getElementById("camToggleBtn");
+    const snapBtn = document.getElementById("snapBtn");
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
       stream = null;
       wrap.style.display = "none";
       btn.innerText = "📷 ক্যামেরা চালু করুন";
+      rescanTargetIndex = null;
+      snapBtn.innerText = "📸 ছবি তুলুন ও স্ক্যান করুন";
       return;
     }
     try {
@@ -121,19 +128,24 @@
       wrap.style.display = "block";
       btn.innerText = "❌ ক্যামেরা বন্ধ করুন";
     } catch (e) {
-      alert("ক্যামেরা চালু করা যায়নি: " + e.message);
+      alert("ক্যামেরা চালু করা যায়নি: " + e.message);
     }
   }
 
   function snapPhoto() {
-    if (members.length + activeScans >= 9) return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
+    if (rescanTargetIndex === null && members.length + activeScans >= 9) {
+      return alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) যোগ করা যাবে!");
+    }
     const v = document.getElementById("video");
     if (!v.videoWidth || !v.videoHeight) {
-      return alert("ক্যামেরা এখনো পুরোপুরি চালু হয়নি, ১ সেকেন্ড অপেক্ষা করে আবার চাপুন!");
+      return alert("ক্যামেরা এখনো পুরোপুরি চালু হয়নি, ১ সেকেন্ড অপেক্ষা করে আবার চাপুন!");
     }
     const b64 = compressImage(v, v.videoWidth, v.videoHeight);
-    if (!b64) return alert("ছবি ক্যাপচার হয়নি, আবার চাপুন!");
-    processImage(b64);
+    if (!b64) return alert("ছবি ক্যাপচার হয়নি, আবার চাপুন!");
+    const targetIdx = rescanTargetIndex;
+    rescanTargetIndex = null;
+    document.getElementById("snapBtn").innerText = "📸 ছবি তুলুন ও স্ক্যান করুন";
+    processImage(b64, targetIdx);
   }
 
   async function handleFiles(e) {
@@ -141,7 +153,7 @@
     e.target.value = "";
     for (const f of files) {
       if (members.length + activeScans >= 9) {
-        alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) পূর্ণ হয়েছে!");
+        alert("সর্বোচ্চ ৯ জন অতিরিক্ত সদস্য (মোট ১০ জন) পূর্ণ হয়েছে!");
         break;
       }
       const img = await new Promise(res => {
@@ -151,20 +163,54 @@
       });
       const b64 = compressImage(img, img.width, img.height);
       URL.revokeObjectURL(img.src);
-      if (b64) processImage(b64);
+      if (b64) processImage(b64, null);
     }
   }
 
-  async function processImage(img64) {
+  function startRescan(idx) {
+    if (stream) {
+      rescanTargetIndex = idx;
+      document.getElementById("snapBtn").innerText = `🔄 সদস্য #${idx + 1} এর নতুন ছবি তুলুন`;
+      document.getElementById("camWrap").scrollIntoView({ behavior: "smooth", block: "center" });
+    } else {
+      rescanTargetIndex = idx;
+      document.getElementById("rescanInp").click();
+    }
+  }
+
+  async function handleRescanFile(e) {
+    const f = e.target.files[0];
+    e.target.value = "";
+    const targetIdx = rescanTargetIndex;
+    rescanTargetIndex = null;
+    if (!f || targetIdx === null) return;
+
+    const img = await new Promise(res => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.src = URL.createObjectURL(f);
+    });
+    const b64 = compressImage(img, img.width, img.height);
+    URL.revokeObjectURL(img.src);
+    if (b64) processImage(b64, targetIdx);
+  }
+
+  async function processImage(img64, replaceIdx = null) {
     const key = document.getElementById("apiKey").value.trim();
     if (!key) return alert("আগে API Key দিন!");
     const st = document.getElementById("status");
     activeScans++;
     st.style.color = "#1d4ed8";
-    st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
+    st.innerText = replaceIdx !== null
+      ? `🔄 সদস্য #${replaceIdx + 1} আবার স্ক্যান হচ্ছে...`
+      : `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
 
-    const prompt = `Extract Bangladesh NID or Birth Registration card text. Return ONLY valid JSON without markdown:
-{"nameBn":"Full name in Bengali","nameEn":"FULL NAME IN ENGLISH","fatherBn":"Father name in Bengali","motherBn":"Mother name in Bengali","nid":"NID or Birth Reg digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+    const prompt = `Extract Bangladesh NID or Birth Registration card EXACTLY as printed (keep any spelling errors or typos verbatim, DO NOT auto-correct).
+Rules:
+- Always provide BOTH Bengali and English names. If only Bengali is printed, transliterate accurately to ENGLISH CAPS. If only English is printed, transliterate accurately to Bengali.
+- Extract father/mother names verbatim in Bengali (if only English is printed, transliterate to Bengali).
+- Return ONLY valid JSON without markdown:
+{"nameBn":"Verbatim Bengali name","nameEn":"VERBATIM ENGLISH CAPS","fatherBn":"Verbatim father Bengali","motherBn":"Verbatim mother Bengali","nid":"exact digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
 
     let errors = [];
 
@@ -175,7 +221,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: img64 } }] }],
-            generationConfig: { temperature: 0.1 }
+            generationConfig: { temperature: 0 }
           })
         });
         const j = await res.json();
@@ -187,7 +233,7 @@
         rawText = rawText.replace(/```json|```/gi, "").trim();
         const d = JSON.parse(rawText);
 
-        members.push({
+        const record = {
           nameBn: d.nameBn || "",
           nameEn: d.nameEn || "",
           fatherBn: d.fatherBn || "",
@@ -195,12 +241,21 @@
           nid: d.nid || "",
           dob: d.dob || "",
           gender: d.gender || "নারী"
-        });
+        };
+
+        if (replaceIdx !== null && replaceIdx >= 0 && replaceIdx < members.length) {
+          members[replaceIdx] = record;
+        } else {
+          members.push(record);
+        }
+
         activeScans--;
         renderList();
         if (activeScans === 0) {
           st.style.color = "#059669";
-          st.innerText = `✅ মোট ${members.length} জন সদস্য প্রস্তুত!`;
+          st.innerText = replaceIdx !== null
+            ? `✅ সদস্য #${replaceIdx + 1} আপডেট হয়েছে!`
+            : `✅ মোট ${members.length} জন সদস্য প্রস্তুত!`;
         } else {
           st.innerText = `⚡ দ্রুত স্ক্যান হচ্ছে (${activeScans}টি বাকি)...`;
         }
@@ -227,7 +282,10 @@
       <div class="member-card">
         <div class="member-head">
           <span>👤 সদস্য #${i + 1}</span>
-          <button class="btn red" onclick="removeMember(${i})">বাদ দিন</button>
+          <div class="head-btns">
+            <button class="btn orange" onclick="startRescan(${i})">🔄 আবার স্ক্যান করুন</button>
+            <button class="btn red" onclick="removeMember(${i})">বাদ দিন</button>
+          </div>
         </div>
         <div class="grid2">
           <input value="${m.nameBn}" placeholder="নাম (বাংলা)" onchange="members[${i}].nameBn=this.value" />
@@ -252,6 +310,7 @@
 
   function clearAll() {
     members = [];
+    rescanTargetIndex = null;
     renderList();
     document.getElementById("status").innerText = "";
     document.getElementById("msg").innerText = "";
@@ -260,7 +319,7 @@
   function copyAllMembers() {
     const payload = { __dssMulti: true, members: members.slice(0, 9) };
     navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
-      document.getElementById("msg").innerText = `✅ ${members.length} জন কপি হয়েছে! ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
+      document.getElementById("msg").innerText = `✅ ${members.length} জন কপি হয়েছে! ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
     });
   }
 </script>
