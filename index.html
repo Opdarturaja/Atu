@@ -46,7 +46,6 @@
     <button class="btn blue" id="camToggleBtn" onclick="toggleCam()">📷 ক্যামেরা চালু করুন</button>
   </div>
 
-  <!-- সব তথ্য মুছুন বাটনটি এখন একদম উপরে -->
   <button id="clearTopBtn" class="btn gray" style="display:none;" onclick="clearAll()">🗑️ সব মুছে নতুন পরিবার শুরু করুন</button>
 
   <div class="cam-wrap" id="camWrap">
@@ -75,6 +74,13 @@
   let stream = null;
   let activeScans = 0;
   let rescanTargetIndex = null;
+
+  // বাংলা সংখ্যা (০-৯) অটোমেটিক ইংরেজি সংখ্যায় (0-9) রূপান্তর
+  function toEnDigits(str) {
+    if (!str) return "";
+    const bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+    return String(str).replace(/[০-৯]/g, d => bn.indexOf(d));
+  }
 
   window.onload = () => {
     const k = localStorage.getItem("g_key");
@@ -211,8 +217,9 @@
 Rules:
 - Always provide BOTH Bengali and English names. If only Bengali is printed, transliterate accurately to ENGLISH CAPS. If only English is printed, transliterate accurately to Bengali.
 - Extract father/mother names verbatim in Bengali (if only English is printed, transliterate to Bengali).
+- ALWAYS convert Bengali digits (০-৯) in NID/Birth Reg number and Date of Birth into English digits (0-9).
 - Return ONLY valid JSON without markdown:
-{"nameBn":"Verbatim Bengali name","nameEn":"VERBATIM ENGLISH CAPS","fatherBn":"Verbatim father Bengali","motherBn":"Verbatim mother Bengali","nid":"exact digits only","dob":"DD/MM/YYYY","gender":"নারী or পুরুষ"}`;
+{"nameBn":"Verbatim Bengali name","nameEn":"VERBATIM ENGLISH CAPS","fatherBn":"Verbatim father Bengali","motherBn":"Verbatim mother Bengali","nid":"English digits only 0-9","dob":"DD/MM/YYYY in English digits","gender":"নারী or পুরুষ"}`;
 
     let errors = [];
 
@@ -240,8 +247,8 @@ Rules:
           nameEn: d.nameEn || "",
           fatherBn: d.fatherBn || "",
           motherBn: d.motherBn || "",
-          nid: d.nid || "",
-          dob: d.dob || "",
+          nid: toEnDigits(d.nid || "").replace(/\D/g, ""),
+          dob: toEnDigits(d.dob || ""),
           gender: d.gender || "নারী"
         };
 
@@ -297,8 +304,8 @@ Rules:
           <input value="${m.nameEn}" placeholder="নাম (ইংরেজি)" onchange="members[${i}].nameEn=this.value" />
           <input value="${m.fatherBn}" placeholder="পিতার নাম (বাংলা)" onchange="members[${i}].fatherBn=this.value" />
           <input value="${m.motherBn}" placeholder="মাতার নাম (বাংলা)" onchange="members[${i}].motherBn=this.value" />
-          <input value="${m.nid}" placeholder="NID / জন্মনিবন্ধন" onchange="members[${i}].nid=this.value" />
-          <input value="${m.dob}" placeholder="জন্ম তারিখ (DD/MM/YYYY)" onchange="members[${i}].dob=this.value" />
+          <input value="${m.nid}" placeholder="NID / জন্মনিবন্ধন" oninput="this.value=toEnDigits(this.value)" onchange="members[${i}].nid=toEnDigits(this.value).replace(/\\D/g,'')" />
+          <input value="${m.dob}" placeholder="জন্ম তারিখ (DD/MM/YYYY)" oninput="this.value=toEnDigits(this.value)" onchange="members[${i}].dob=toEnDigits(this.value)" />
         </div>
         <select onchange="members[${i}].gender=this.value" style="margin:0;">
           <option value="নারী" ${m.gender === 'নারী' ? 'selected' : ''}>নারী</option>
@@ -322,9 +329,14 @@ Rules:
   }
 
   function copyAllMembers() {
-    const payload = { __dssMulti: true, members: members.slice(0, 9) };
+    const cleanMembers = members.slice(0, 9).map(m => ({
+      ...m,
+      nid: toEnDigits(m.nid).replace(/\D/g, ""),
+      dob: toEnDigits(m.dob)
+    }));
+    const payload = { __dssMulti: true, members: cleanMembers };
     navigator.clipboard.writeText(JSON.stringify(payload)).then(() => {
-      document.getElementById("msg").innerText = `✅ ${members.length} জন কপি হয়েছে! ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
+      document.getElementById("msg").innerText = `✅ ${cleanMembers.length} জন কপি হয়েছে! ফর্মে গিয়ে বুকমার্ক 'dss'-এ ট্যাপ করুন।`;
     });
   }
 </script>
