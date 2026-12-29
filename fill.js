@@ -60,7 +60,6 @@
         document.querySelectorAll('select, [role="combobox"], .v-select, .v-input__slot')
       ).filter(e => e.offsetWidth > 40);
 
-      // লিঙ্গ সিলেক্ট করার শক্তিশালী হেল্পার
       const selectGender = (dd, genderVal, delayMs) => {
         if (!dd || !genderVal) return;
         const isFemale = /নারী|মহিলা|female/i.test(genderVal);
@@ -86,13 +85,12 @@
         }, delayMs);
       };
 
-      let copiedIds = [];
+      let copiedItems = [];
 
       list.forEach((m, i) => {
         const sIdx = targetStarts[i];
         if (sIdx === undefined) return;
 
-        // সদস্যের ঘরগুলোর ক্রম: বাংলা নাম, ইংরেজি নাম, পিতার নাম, মাতার নাম, জন্ম তারিখ, NID/জন্মনিবন্ধন
         setVal(allInputs[sIdx], m.nameBn);
         setVal(allInputs[sIdx + 1], m.nameEn);
         setVal(allInputs[sIdx + 2], m.fatherBn);
@@ -100,9 +98,10 @@
         setVal(allInputs[sIdx + 4], m.dob);
         setVal(allInputs[sIdx + 5], m.nid);
 
-        if (m.nid) copiedIds.push(m.nid);
+        if (m.nid) {
+          copiedItems.push({ name: m.nameBn || m.nameEn || `সদস্য ${i + 1}`, nid: String(m.nid).trim() });
+        }
 
-        // শুধুমাত্র এই সদস্যের ব্লকের ভেতরের ড্রপডাউনগুলো নেওয়া (খানা প্রধানের সাথে সম্পর্ক বাদ দিয়ে)
         const startEl = allInputs[sIdx];
         const posInAll = startIndices.indexOf(sIdx);
         const nextStartIdx = posInAll >= 0 && posInAll + 1 < startIndices.length ? startIndices[posInAll + 1] : -1;
@@ -114,7 +113,6 @@
           return afterStart && beforeEnd;
         });
 
-        // "লিঙ্গ" লেখা লেবেল/অপশনওয়ালা ড্রপডাউন খোঁজা, না পেলে ২য়টি (১মটি হলো "খানা প্রধানের সাথে সম্পর্ক")
         let genderBox = secDropdowns.find(d => {
           const txt = (d.innerText || '') + ' ' + (d.parentElement?.innerText || '');
           return txt.includes('লিঙ্গ') || /নারী|পুরুষ|মহিলা/.test(txt);
@@ -126,10 +124,55 @@
         selectGender(genderBox, m.gender, i * 600);
       });
 
-      // ফর্ম পূরণ শেষে জন্মনিবন্ধন/NID নম্বরগুলো অটো-কপি করে ক্লিপবোর্ডে রাখা
-      if (copiedIds.length > 0) {
-        const idText = copiedIds.join('\n');
-        navigator.clipboard.writeText(idText).catch(() => {});
+      // প্রতিটি NID / জন্মনিবন্ধন নম্বর আলাদা আলাদা করে ক্লিপবোর্ডে কপি করা
+      if (copiedItems.length > 0) {
+        copiedItems.forEach((item, idx) => {
+          setTimeout(() => {
+            navigator.clipboard.writeText(item.nid).catch(() => {});
+          }, idx * 450);
+        });
+
+        // স্ক্রিনের কোণে আলাদা আলাদা এক-ট্যাপ কপি বাটন দেখানো
+        const oldBox = document.getElementById('dss-id-copy-box');
+        if (oldBox) oldBox.remove();
+
+        const box = document.createElement('div');
+        box.id = 'dss-id-copy-box';
+        Object.assign(box.style, {
+          position: 'fixed', bottom: '16px', right: '16px', zIndex: '999999',
+          background: '#111827', color: '#fff', padding: '10px', borderRadius: '12px',
+          boxShadow: '0 6px 20px rgba(0,0,0,0.45)', maxWidth: '280px', fontSize: '13px',
+          fontFamily: "'Segoe UI', sans-serif"
+        });
+
+        box.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;">
+            <span>📋 আলাদা NID / জন্মনিবন্ধন</span>
+            <button id="dss-id-close" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:2px 7px;cursor:pointer;font-weight:bold;">×</button>
+          </div>
+          ${copiedItems.map((it, idx) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:5px;background:#1f2937;padding:5px 7px;border-radius:8px;">
+              <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <div style="font-size:11px;color:#93c5fd;">${it.name}</div>
+                <div style="font-family:monospace;font-size:12px;">${it.nid}</div>
+              </div>
+              <button class="dss-copy-one" data-nid="${it.nid}" style="background:#059669;color:#fff;border:none;border-radius:6px;padding:5px 9px;cursor:pointer;font-size:12px;font-weight:bold;">কপি</button>
+            </div>
+          `).join('')}
+        `;
+
+        document.body.appendChild(box);
+        document.getElementById('dss-id-close').onclick = () => box.remove();
+        box.querySelectorAll('.dss-copy-one').forEach(btn => {
+          btn.onclick = () => {
+            navigator.clipboard.writeText(btn.getAttribute('data-nid')).then(() => {
+              const prev = btn.innerText;
+              btn.innerText = '✓';
+              btn.style.background = '#2563eb';
+              setTimeout(() => { btn.innerText = prev; btn.style.background = '#059669'; }, 900);
+            }).catch(() => {});
+          };
+        });
       }
     } catch (e) {
       alert('অনুমতি দিন (Allow): ' + e.message);
