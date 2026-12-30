@@ -1,44 +1,9 @@
 (() => {
-  const showPanel = () => {
-    const old = document.getElementById('dss-floating-panel');
-    if (old) old.remove();
-
-    const panel = document.createElement('div');
-    panel.id = 'dss-floating-panel';
-    Object.assign(panel.style, {
-      position: 'fixed', bottom: '16px', right: '16px', zIndex: '999999',
-      background: '#111827', color: '#fff', padding: '12px', borderRadius: '14px',
-      boxShadow: '0 8px 24px rgba(0,0,0,0.45)', width: '280px',
-      fontFamily: "'Segoe UI', sans-serif", fontSize: '13px', border: '2px solid #2563eb'
-    });
-
-    panel.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:bold;font-size:14px;">
-        <span>⚡ DSS Auto-Fill</span>
-        <button id="dss-close-panel" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:2px 8px;cursor:pointer;font-weight:bold;">×</button>
-      </div>
-      <button id="dss-btn-fill" style="width:100%;background:#059669;color:#fff;border:none;border-radius:8px;padding:12px;font-size:15px;font-weight:bold;cursor:pointer;margin-bottom:6px;">
-        ⚡ পেজ অটো-ফিল করুন
-      </button>
-      <div id="dss-panel-msg" style="font-size:12px;color:#93c5fd;text-align:center;"></div>
-      <div id="dss-id-list"></div>
-    `;
-
-    document.body.appendChild(panel);
-    document.getElementById('dss-close-panel').onclick = () => panel.remove();
-    document.getElementById('dss-btn-fill').onclick = runAutoFill;
-  };
-
-  // প্রতিটি NID / জন্মনিবন্ধন আলাদা আলাদা অটো-কপি
-  const autoCopyOneByOne = (items, msgEl) => {
-    items.forEach((it, idx) => {
+  // প্রতিটি NID / জন্মনিবন্ধন আলাদা আলাদা করে ক্লিপবোর্ডে অটো-কপি
+  const autoCopyOneByOne = (nids) => {
+    nids.forEach((nid, idx) => {
       setTimeout(() => {
-        navigator.clipboard.writeText(it.nid).then(() => {
-          if (idx === items.length - 1) {
-            msgEl.style.color = '#34d399';
-            msgEl.innerText = `✅ সব ${items.length}টি নম্বর আলাদাভাবে অটো-কপি হয়েছে!`;
-          }
-        }).catch(() => {});
+        navigator.clipboard.writeText(nid).catch(() => {});
       }, idx * 500);
     });
   };
@@ -68,7 +33,7 @@
     });
   };
 
-  // Vuetify v-select সিলেক্ট করার শক্তিশালী ফাংশন (লিঙ্গ ও ধর্মের জন্য)
+  // Vuetify v-select সিলেক্ট করার ফাংশন (লিঙ্গ ও ধর্মের জন্য)
   const selectVuetifyOption = (container, targetRegex, delayMs) => {
     if (!container) return;
 
@@ -93,17 +58,13 @@
   };
 
   const runAutoFill = async () => {
-    const msg = document.getElementById('dss-panel-msg');
-    const idList = document.getElementById('dss-id-list');
     try {
       const txt = await navigator.clipboard.readText();
       if (!txt || !txt.trim()) {
-        msg.innerText = '❌ ক্লিপবোর্ড ফাঁকা! আগে স্ক্যানার থেকে কপি করুন।';
-        return;
+        return alert('ক্লিপবোর্ড ফাঁকা! আগে স্ক্যানার থেকে তথ্য কপি করুন।');
       }
       if (txt.trim().startsWith('javascript:')) {
-        msg.innerText = '❌ আগে স্ক্যানার থেকে তথ্য কপি করুন!';
-        return;
+        return alert('আগে স্ক্যানার থেকে তথ্য কপি করুন!');
       }
 
       const data = JSON.parse(txt);
@@ -124,7 +85,6 @@
         e.offsetWidth > 40
       );
 
-      // লেবেল দিয়ে Vuetify v-select ড্রপডাউনগুলো খুঁজে বের করা
       const findSelectsByLabel = (keyword) =>
         Array.from(document.querySelectorAll('.v-select')).filter(el => {
           const prevLabel = el.parentElement?.querySelector('label');
@@ -152,15 +112,12 @@
         if (data.nid) {
           navigator.clipboard.writeText(String(data.nid).trim()).catch(() => {});
         }
-        msg.style.color = '#34d399';
-        msg.innerText = '✅ যাচাইকরণ পূরণ ও NID কপি হয়েছে!';
         return;
       }
 
       // ২য় ধাপ (একাধিক সদস্য)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
-        msg.innerText = '❌ সঠিক তথ্য কপি করা নেই!';
-        return;
+        return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
 
       const list = data.members.slice(0, 10);
@@ -188,7 +145,7 @@
       const emptyStarts = startIndices.filter(idx => (allInputs[idx]?.value || '').trim().length === 0);
       const targetStarts = emptyStarts.length > 0 ? emptyStarts : startIndices.slice(1);
 
-      let copiedItems = [];
+      let nidsToCopy = [];
       let delayCounter = 0;
 
       list.forEach((m, i) => {
@@ -202,9 +159,7 @@
         setVal(allInputs[sIdx + 4], m.dob);
         setVal(allInputs[sIdx + 5], m.nid);
 
-        if (m.nid) {
-          copiedItems.push({ name: m.nameBn || m.nameEn || `সদস্য ${i + 1}`, nid: String(m.nid).trim() });
-        }
+        if (m.nid) nidsToCopy.push(String(m.nid).trim());
 
         const startEl = allInputs[sIdx];
         const posInAll = startIndices.indexOf(sIdx);
@@ -217,7 +172,6 @@
           return afterStart && beforeEnd;
         };
 
-        // লিঙ্গ সিলেক্ট করা
         const memberGenderBox = genderContainers.find(inMemberSection);
         if (memberGenderBox && m.gender) {
           const isFemale = /নারী|মহিলা|female/i.test(m.gender);
@@ -238,35 +192,14 @@
       // সব হ্যাঁ/না প্রশ্নে অটো "না" সিলেক্ট করা
       selectAllNoRadios();
 
-      if (copiedItems.length > 0) {
-        autoCopyOneByOne(copiedItems, msg);
-
-        idList.innerHTML = copiedItems.map(it => `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px;background:#1f2937;padding:5px 7px;border-radius:8px;">
-            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-              <div style="font-size:11px;color:#93c5fd;">${it.name}</div>
-              <div style="font-family:monospace;font-size:12px;">${it.nid}</div>
-            </div>
-            <button class="dss-copy-one" data-nid="${it.nid}" style="background:#059669;color:#fff;border:none;border-radius:6px;padding:5px 9px;cursor:pointer;font-size:12px;font-weight:bold;">কপি</button>
-          </div>
-        `).join('');
-
-        idList.querySelectorAll('.dss-copy-one').forEach(btn => {
-          btn.onclick = () => {
-            navigator.clipboard.writeText(btn.getAttribute('data-nid')).then(() => {
-              const prev = btn.innerText;
-              btn.innerText = '✓';
-              btn.style.background = '#2563eb';
-              setTimeout(() => { btn.innerText = prev; btn.style.background = '#059669'; }, 900);
-            }).catch(() => {});
-          };
-        });
+      // সব NID / জন্মনিবন্ধন নম্বর আলাদা আলাদাভাবে অটো-কপি করা
+      if (nidsToCopy.length > 0) {
+        autoCopyOneByOne(nidsToCopy);
       }
     } catch (e) {
-      msg.style.color = '#f87171';
-      msg.innerText = '❌ এরর: ' + e.message;
+      alert('অনুমতি দিন (Allow): ' + e.message);
     }
   };
 
-  showPanel();
+  runAutoFill();
 })();
