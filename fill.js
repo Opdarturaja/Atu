@@ -14,22 +14,19 @@
   const getFieldLabel = (el) => {
     let cur = el;
     for (let i = 0; i < 6 && cur && cur !== document.body; i++) {
-      // ১. সরাসরি <label> থাকলে
       const lbl = cur.querySelector('label');
       if (lbl) {
         const t = (lbl.innerText || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
-        if (t && t.length < 70 && /নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম/.test(t)) {
+        if (t && t.length < 70 && /নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম|স্বাস্থ্য|কর্মক্ষমতা/.test(t)) {
           return t;
         }
       }
-      // ২. ঠিক আগের ভাইবোন (sibling) এলিমেন্টে লেবেল থাকলে
       if (cur.previousElementSibling) {
         const pt = (cur.previousElementSibling.innerText || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
-        if (pt && pt.length < 70 && /নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম/.test(pt)) {
+        if (pt && pt.length < 70 && /নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম|স্বাস্থ্য|কর্মক্ষমতা/.test(pt)) {
           return pt;
         }
       }
-      // ৩. Vuetify col বা wrapper এর প্রথম লাইন চেক করা
       if (cur.className && typeof cur.className === 'string' && /col-/.test(cur.className)) {
         const full = (cur.innerText || '').split('\n')[0].replace(/\*/g, '').trim();
         if (full && full.length < 70) return full;
@@ -161,6 +158,10 @@
       const allSelects = Array.from(document.querySelectorAll('.v-select'));
       const genderContainers = allSelects.filter(el => getFieldLabel(el).includes('লিঙ্গ'));
       const religionContainers = allSelects.filter(el => getFieldLabel(el).includes('ধর্ম'));
+      const healthContainers = allSelects.filter(el => {
+        const l = getFieldLabel(el);
+        return l.includes('স্বাস্থ্য অবস্থা') || l.includes('কর্মক্ষমতা');
+      });
 
       // ১ম ধাপ (যাচাইকরণ পেজ)
       if (data.__dssStep1) {
@@ -176,6 +177,9 @@
         }
         if (religionContainers[0]) {
           await selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i);
+        }
+        if (healthContainers[0]) {
+          await selectVuetifyOption(healthContainers[0], /কর্মক্ষম/i);
         }
         if (data.nid) {
           navigator.clipboard.writeText(String(data.nid).trim()).catch(() => {});
@@ -193,10 +197,10 @@
       // প্রতিটি "সম্পূর্ণ নাম ... বাংলা" ঘর দিয়ে সদস্য কার্ড আলাদা করা
       let startInputs = allInputs.filter(inp => {
         const lbl = getFieldLabel(inp);
-        return lbl.includes('সম্পূর্ণ নাম') && lbl.includes('বাংলা');
+        return lbl.includes('নাম') && lbl.includes('বাংলা') && !lbl.includes('পিতা') && !lbl.includes('মাতা');
       });
 
-      // যদি লেবেল না পাওয়া যায়, তবে fallback হিসেবে ফর্মের "পিতার নাম (বাংলা)" এর আগের ২ ঘর চেক করা
+      // fallback হিসেবে "পিতার নাম (বাংলা)" এর আগের ২ ঘর চেক করা
       if (startInputs.length === 0) {
         const fatherInputs = allInputs.filter(inp => getFieldLabel(inp).includes('পিতার নাম'));
         fatherInputs.forEach(fi => {
@@ -215,6 +219,11 @@
         const startEl = targetStarts[i];
         if (!startEl) return;
 
+        // বাংলা নাম সরাসরি startEl-এ বসানো (যাতে কখনো মিস না হয়)
+        if (m.nameBn) {
+          setVal(startEl, m.nameBn);
+        }
+
         const posInAll = startInputs.indexOf(startEl);
         const endEl = (posInAll >= 0 && posInAll + 1 < startInputs.length) ? startInputs[posInAll + 1] : null;
 
@@ -227,10 +236,11 @@
         const secInputs = allInputs.filter(inMemberSection);
 
         secInputs.forEach(inp => {
+          if (inp === startEl) return;
           const lbl = getFieldLabel(inp);
-          if (lbl.includes('সম্পূর্ণ নাম') && lbl.includes('বাংলা')) {
+          if (lbl.includes('নাম') && lbl.includes('বাংলা') && !lbl.includes('পিতা') && !lbl.includes('মাতা')) {
             setVal(inp, m.nameBn);
-          } else if (lbl.includes('সম্পূর্ণ নাম') && lbl.includes('ইংরেজি')) {
+          } else if (lbl.includes('নাম') && lbl.includes('ইংরেজি') && !lbl.includes('পিতা') && !lbl.includes('মাতা')) {
             setVal(inp, m.nameEn);
           } else if (lbl.includes('পিতার নাম')) {
             setVal(inp, m.fatherBn);
@@ -270,6 +280,14 @@
         const currentSel = relBox.querySelector('.v-select__selection');
         if (!currentSel || !(currentSel.innerText || '').trim()) {
           await selectVuetifyOption(relBox, /ইসলাম|islam/i);
+        }
+      }
+
+      // ধাপে ধাপে পেজের সব ফাঁকা "স্বাস্থ্য অবস্থা/কর্মক্ষমতা" ড্রপডাউনে অটো "কর্মক্ষম" সিলেক্ট করা
+      for (const hBox of healthContainers) {
+        const currentSel = hBox.querySelector('.v-select__selection');
+        if (!currentSel || !(currentSel.innerText || '').trim()) {
+          await selectVuetifyOption(hBox, /কর্মক্ষম/i);
         }
       }
     } catch (e) {
