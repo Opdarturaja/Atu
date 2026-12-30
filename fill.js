@@ -43,6 +43,81 @@
     });
   };
 
+  // স্ক্রিনশটের ৪টি হ্যাঁ/না প্রশ্নে অটো "না" সিলেক্ট করার হেল্পার
+  const selectAllNoRadios = () => {
+    const targetQuestions = [
+      'সরকারি চাকুরিজীবী',
+      'MPO',
+      'প্রতিবন্ধী',
+      'সামাজিক নিরাপত্তা',
+      'প্রশিক্ষণ বা আর্থিক সুবিধা'
+    ];
+
+    const radios = Array.from(document.querySelectorAll('input[type="radio"]'));
+    radios.forEach(r => {
+      // এই রেডিও বাটনটির লেবেল টেক্সট বের করা
+      let labelText = '';
+      if (r.id) {
+        const lbl = document.querySelector(`label[for="${r.id}"]`);
+        if (lbl) labelText = (lbl.innerText || '').trim();
+      }
+      if (!labelText && r.closest('label')) {
+        labelText = (r.closest('label').innerText || '').trim();
+      }
+      if (!labelText && r.parentElement) {
+        labelText = (r.parentElement.innerText || '').trim();
+      }
+
+      // শুধুমাত্র "না" রেডিও বাটন হলে
+      if (labelText === 'না' || r.value === 'না' || r.value === '0' || r.value === 'false' || /^no$/i.test(r.value)) {
+        // উপরের কয়েকটি প্যারেন্ট চেক করে দেখা এটি আমাদের ৪টি প্রশ্নের কোনোটি কি না
+        let p = r.parentElement;
+        let blockText = '';
+        for (let k = 0; k < 5 && p; k++) {
+          blockText += ' ' + (p.innerText || '');
+          p = p.parentElement;
+        }
+        const isTarget = targetQuestions.some(q => blockText.includes(q));
+        if (isTarget && !r.checked) {
+          r.click();
+          r.checked = true;
+          r.dispatchEvent(new Event('input', { bubbles: true }));
+          r.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    });
+  };
+
+  // লিঙ্গ সিলেক্ট করার শক্তিশালী হেল্পার
+  const selectGender = (dd, genderVal, delayMs) => {
+    if (!dd || !genderVal) return;
+    const isFemale = /নারী|মহিলা|female/i.test(genderVal);
+    const matchFn = (t) => isFemale ? /নারী|মহিলা|female/i.test(t) : /পুরুষ|male/i.test(t);
+
+    if (dd.tagName === 'SELECT') {
+      const opt = Array.from(dd.options).find(o => matchFn(o.text || o.value || ''));
+      if (opt) {
+        dd.value = opt.value;
+        dd.dispatchEvent(new Event('input', { bubbles: true }));
+        dd.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+
+    // Vuetify / Custom dropdown
+    setTimeout(() => {
+      dd.focus();
+      dd.click();
+      setTimeout(() => {
+        const opts = Array.from(document.querySelectorAll('.v-list-item, .v-list-item__title, [role="option"], li, option'));
+        const match = opts.find(o => o.offsetWidth > 0 && matchFn((o.innerText || '').trim()));
+        if (match) {
+          match.click();
+        }
+      }, 280);
+    }, delayMs);
+  };
+
   const runAutoFill = async () => {
     const msg = document.getElementById('dss-panel-msg');
     const idList = document.getElementById('dss-id-list');
@@ -78,30 +153,6 @@
       const allDropdowns = Array.from(
         document.querySelectorAll('select, [role="combobox"], .v-select, .v-input__slot')
       ).filter(e => e.offsetWidth > 40);
-
-      const selectGender = (dd, genderVal, delayMs) => {
-        if (!dd || !genderVal) return;
-        const isFemale = /নারী|মহিলা|female/i.test(genderVal);
-        const matchFn = (t) => isFemale ? /নারী|মহিলা|female/i.test(t) : /পুরুষ|male/i.test(t);
-
-        if (dd.tagName === 'SELECT') {
-          const opt = Array.from(dd.options).find(o => matchFn(o.text || o.value || ''));
-          if (opt) {
-            dd.value = opt.value;
-            dd.dispatchEvent(new Event('input', { bubbles: true }));
-            dd.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-          return;
-        }
-        setTimeout(() => {
-          dd.click();
-          setTimeout(() => {
-            const opts = Array.from(document.querySelectorAll('.v-list-item, .v-list-item__title, [role="option"], li, option'));
-            const match = opts.find(o => o.offsetWidth > 0 && matchFn((o.innerText || '').trim()));
-            if (match) match.click();
-          }, 250);
-        }, delayMs);
-      };
 
       // ১ম ধাপ (যাচাইকরণ পেজ)
       if (data.__dssStep1) {
@@ -185,11 +236,13 @@
         });
         if (!genderBox && secDropdowns.length >= 2) genderBox = secDropdowns[1];
 
-        selectGender(genderBox, m.gender, i * 600);
+        selectGender(genderBox, m.gender, i * 650);
       });
 
+      // ৪টি হ্যাঁ/না প্রশ্নে অটো "না" সিলেক্ট করা
+      selectAllNoRadios();
+
       if (copiedItems.length > 0) {
-        // সবগুলো নম্বর আলাদা আলাদাভাবে অটো-কপি শুরু
         autoCopyOneByOne(copiedItems, msg);
 
         idList.innerHTML = copiedItems.map(it => `
