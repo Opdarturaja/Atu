@@ -10,27 +10,51 @@
     });
   };
 
-  // সব "হ্যাঁ / না" Vuetify v-radio-group-এ অটো "না" সিলেক্ট করা
-  const selectAllNoRadios = () => {
-    document.querySelectorAll('.v-input--radio-group').forEach(group => {
-      if (group.classList.contains('v-input--is-disabled')) return;
-      const gText = (group.innerText || '').trim();
-      if (!gText.includes('হ্যা') || !gText.includes('না')) return;
+  // Vuetify v-radio গ্রুপে 'হ্যাঁ' বা 'না' ক্লিক করার হেল্পার
+  const clickRadio = (group, targetText) => {
+    if (!group || group.classList.contains('v-input--is-disabled')) return;
+    const radios = Array.from(group.querySelectorAll('.v-radio'));
+    const target = radios.find(r => {
+      const lbl = r.querySelector('label');
+      const t = (lbl ? lbl.innerText : r.innerText || '').trim();
+      return t === targetText || t.includes(targetText);
+    });
+    if (target) {
+      const inp = target.querySelector('input[type="radio"]');
+      const lbl = target.querySelector('label');
+      if (inp && !inp.checked) {
+        if (lbl) lbl.click();
+        else inp.click();
+      }
+    }
+  };
 
-      const radios = Array.from(group.querySelectorAll('.v-radio'));
-      const noRadio = radios.find(r => {
-        const lbl = r.querySelector('label');
-        const t = (lbl ? lbl.innerText : r.innerText || '').trim();
-        return t === 'না';
-      });
+  // পেজ অনুযায়ী রেডিও বাটন সিলেক্ট (ভাতা পেজে: সামাজিক নিরাপত্তা = হ্যাঁ, বাকি সব = না)
+  const selectRadiosByPage = (isVataPage) => {
+    const groups = Array.from(document.querySelectorAll('.v-input--radio-group')).filter(g => {
+      if (g.classList.contains('v-input--is-disabled')) return false;
+      const t = (g.innerText || '').trim();
+      return t.includes('হ্যা') && t.includes('না');
+    });
 
-      if (noRadio) {
-        const inp = noRadio.querySelector('input[type="radio"]');
-        const lbl = noRadio.querySelector('label');
-        if (inp && !inp.checked) {
-          if (lbl) lbl.click();
-          else inp.click();
-        }
+    groups.forEach(group => {
+      let contextText = '';
+      let p = group.parentElement;
+      for (let k = 0; k < 4 && p; k++) {
+        contextText += ' ' + (p.innerText || '');
+        if (
+          contextText.includes('সামাজিক নিরাপত্তা') ||
+          contextText.includes('সরকারি চাকুরিজীবী') ||
+          contextText.includes('প্রতিবন্ধী') ||
+          contextText.includes('প্রশিক্ষণ বা আর্থিক সুবিধা')
+        ) break;
+        p = p.parentElement;
+      }
+
+      if (isVataPage && contextText.includes('সামাজিক নিরাপত্তা')) {
+        clickRadio(group, 'হ্যা');
+      } else {
+        clickRadio(group, 'না');
       }
     });
   };
@@ -46,13 +70,11 @@
       || container.querySelector('.v-input__slot')
       || container;
 
-    // স্ক্রিনের বাইরে থাকলে আগে সামনে আনা
     trigger.scrollIntoView({ behavior: 'instant', block: 'center' });
     await sleep(120);
 
     trigger.click();
 
-    // মেনু ওপেন হয়ে অপশন লোড হওয়া পর্যন্ত সর্বোচ্চ ১.২ সেকেন্ড অপেক্ষা করা
     const menuId = trigger.getAttribute('aria-owns');
     let match = null;
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -68,9 +90,8 @@
 
     if (match) {
       match.click();
-      await sleep(220); // মেনু বন্ধ হয়ে Vue স্টেট আপডেট হওয়ার সময়
+      await sleep(220);
     } else {
-      // মেনু খোলা থাকলে বন্ধ করে পরেরটিতে যাওয়া
       document.body.click();
       await sleep(150);
     }
@@ -96,6 +117,10 @@
         el.dispatchEvent(new Event('change', { bubbles: true }));
         el.blur();
       };
+
+      // পেজটি নতুন "ভাতা পেজ" কি না তা অটো ডিটেক্ট করা
+      const pageText = document.body.innerText || '';
+      const isVataPage = pageText.includes('উপকারভোগীর সাথে সম্পর্ক') || pageText.includes('খানাটি ক্ষুদ্র নৃগোষ্ঠী');
 
       const allInputs = Array.from(document.querySelectorAll('input')).filter(e =>
         !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
@@ -134,7 +159,7 @@
         return;
       }
 
-      // ২য় ধাপ (একাধিক সদস্য)
+      // ২য় ধাপ (একাধিক সদস্য — আগের পেজ এবং ভাতা পেজ দুটোই সাপোর্ট করবে)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
@@ -198,20 +223,20 @@
         }
       });
 
-      // সব হ্যাঁ/না প্রশ্নে অটো "না" সিলেক্ট করা
-      selectAllNoRadios();
+      // পেজ অনুযায়ী রেডিও বাটন সিলেক্ট (ভাতা পেজে সামাজিক নিরাপত্তা = হ্যাঁ, বাকি সব = না)
+      selectRadiosByPage(isVataPage);
 
       // সব NID / জন্মনিবন্ধন নম্বর আলাদা আলাদাভাবে অটো-কপি করা
       if (nidsToCopy.length > 0) {
         autoCopyOneByOne(nidsToCopy);
       }
 
-      // ধাপে ধাপে (একটি শেষ হলে পরেরটি) সব লিঙ্গ সিলেক্ট করা
+      // ধাপে ধাপে সব লিঙ্গ সিলেক্ট করা
       for (const task of genderTasks) {
         await selectVuetifyOption(task.box, task.regex);
       }
 
-      // ধাপে ধাপে (একটি শেষ হলে পরেরটি) পেজের সব ফাঁকা "ধর্ম" ড্রপডাউনে অটো "ইসলাম" সিলেক্ট করা
+      // ধাপে ধাপে পেজের সব ফাঁকা "ধর্ম" ড্রপডাউনে অটো "ইসলাম" সিলেক্ট করা
       for (const relBox of religionContainers) {
         const currentSel = relBox.querySelector('.v-select__selection');
         if (!currentSel || !(currentSel.innerText || '').trim()) {
