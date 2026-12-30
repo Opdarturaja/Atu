@@ -10,8 +10,11 @@
     });
   };
 
-  // যেকোনো ইনপুট বা ড্রপডাউনের আসল লেবেল টেক্সট বের করা (ভাতা ও সাধারণ—উভয় পেজের জন্য)
+  // যেকোনো ইনপুট বা ড্রপডাউনের আসল লেবেল টেক্সট বের করা
   const getFieldLabel = (el) => {
+    const ph = (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').trim();
+    if (/DD\/MM\/YYYY/i.test(ph)) return 'জন্ম তারিখ';
+
     let cur = el;
     for (let i = 0; i < 6 && cur && cur !== document.body; i++) {
       const lbl = cur.querySelector('label');
@@ -34,6 +37,26 @@
       cur = cur.parentElement;
     }
     return '';
+  };
+
+  // তারিখকে সঠিক ফরম্যাটে বসিয়ে Vue/Vuetify আপডেট করা (readonly থাকলেও কাজ করবে)
+  const setDobValue = (el, dobStr, nativeSetter) => {
+    if (!el || !dobStr) return;
+    let val = String(dobStr).trim();
+    if (el.type === 'date') {
+      const parts = val.split(/[\/\-]/);
+      if (parts.length === 3 && parts[0].length <= 2) {
+        val = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+    }
+    const wasReadOnly = el.readOnly;
+    if (wasReadOnly) el.removeAttribute('readonly');
+    el.focus();
+    nativeSetter.call(el, val);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.blur();
+    if (wasReadOnly) el.setAttribute('readonly', 'readonly');
   };
 
   // Vuetify v-radio গ্রুপে 'হ্যাঁ' বা 'না' ক্লিক করা
@@ -144,15 +167,26 @@
         el.blur();
       };
 
-      // পেজটি নতুন "ভাতা পেজ" কি না তা অটো ডিটেক্ট করা
       const pageText = document.body.innerText || '';
       const isVataPage = pageText.includes('উপকারভোগীর সাথে সম্পর্ক') || pageText.includes('খানাটি ক্ষুদ্র নৃগোষ্ঠী');
 
+      // সাধারণ ইনপুট (readOnly ছাড়া)
       const allInputs = Array.from(document.querySelectorAll('input')).filter(e =>
         !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
         !e.readOnly &&
         e.getAttribute('aria-haspopup') !== 'listbox' &&
         e.offsetWidth > 40
+      );
+
+      // জন্ম তারিখের ইনপুট (readOnly হলেও নেবে, কারণ Vuetify date picker readonly হয়)
+      const allDobInputs = Array.from(document.querySelectorAll('input')).filter(e =>
+        !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
+        e.offsetWidth > 40 &&
+        (
+          e.type === 'date' ||
+          /DD\/MM\/YYYY/i.test(e.getAttribute('placeholder') || '') ||
+          getFieldLabel(e).includes('জন্ম তারিখ')
+        )
       );
 
       const allSelects = Array.from(document.querySelectorAll('.v-select'));
@@ -165,11 +199,13 @@
 
       // ১ম ধাপ (যাচাইকরণ পেজ)
       if (data.__dssStep1) {
-        if (allInputs.length >= 4) {
+        if (allInputs.length >= 3) {
           setVal(allInputs[0], data.nameBn);
           setVal(allInputs[1], data.nameEn);
           setVal(allInputs[2], data.nid);
-          setVal(allInputs[3], data.dob);
+        }
+        if (allDobInputs[0]) {
+          setDobValue(allDobInputs[0], data.dob, nativeSetter);
         }
         if (genderContainers[0]) {
           const isFemale = /নারী|মহিলা|female/i.test(data.gender || '');
@@ -187,20 +223,18 @@
         return;
       }
 
-      // ২য় ধাপ (একাধিক সদস্য — সাধারণ ও ভাতা পেজ)
+      // ২য় ধাপ (একাধিক সদস্য)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
 
       const list = data.members.slice(0, 10);
 
-      // প্রতিটি "সম্পূর্ণ নাম ... বাংলা" ঘর দিয়ে সদস্য কার্ড আলাদা করা
       let startInputs = allInputs.filter(inp => {
         const lbl = getFieldLabel(inp);
         return lbl.includes('নাম') && lbl.includes('বাংলা') && !lbl.includes('পিতা') && !lbl.includes('মাতা');
       });
 
-      // fallback হিসেবে "পিতার নাম (বাংলা)" এর আগের ২ ঘর চেক করা
       if (startInputs.length === 0) {
         const fatherInputs = allInputs.filter(inp => getFieldLabel(inp).includes('পিতার নাম'));
         fatherInputs.forEach(fi => {
@@ -219,7 +253,6 @@
         const startEl = targetStarts[i];
         if (!startEl) return;
 
-        // বাংলা নাম সরাসরি startEl-এ বসানো (যাতে কখনো মিস না হয়)
         if (m.nameBn) {
           setVal(startEl, m.nameBn);
         }
@@ -233,8 +266,13 @@
           return afterStart && beforeEnd;
         };
 
-        const secInputs = allInputs.filter(inMemberSection);
+        // জন্ম তারিখ আগে বসানো (যাতে NID ঘরের "আগে জন্ম তারিখ নির্বাচন করুন" এরর না আসে)
+        const memberDobEl = allDobInputs.find(inMemberSection);
+        if (memberDobEl && m.dob) {
+          setDobValue(memberDobEl, m.dob, nativeSetter);
+        }
 
+        const secInputs = allInputs.filter(inMemberSection);
         secInputs.forEach(inp => {
           if (inp === startEl) return;
           const lbl = getFieldLabel(inp);
@@ -246,8 +284,6 @@
             setVal(inp, m.fatherBn);
           } else if (lbl.includes('মাতার নাম')) {
             setVal(inp, m.motherBn);
-          } else if (lbl.includes('জন্ম তারিখ')) {
-            setVal(inp, m.dob);
           } else if (lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জন্মনিবন্ধন')) {
             setVal(inp, m.nid);
           }
