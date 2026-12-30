@@ -10,31 +10,36 @@
     });
   };
 
-  // যেকোনো ইনপুট বা ড্রপডাউনের ঠিক উপরের লেবেল টেক্সট বের করা (label, span, div সব সাপোর্ট করে)
-  const getInputLabel = (el) => {
-    // ১. সরাসরি placeholder বা aria-label থাকলে আগে দেখা
-    const ph = (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').trim();
-    if (ph && !/DD\/MM\/YYYY/i.test(ph)) {
-      if (/নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম/.test(ph)) return ph;
-    }
-
-    // ২. উপরের প্যারেন্টে গিয়ে <label> বা ছোট টেক্সট খোঁজা
-    let p = el.parentElement;
-    for (let k = 0; k < 6 && p; k++) {
-      const lbl = p.querySelector('label');
-      if (lbl && (lbl.innerText || '').trim().length > 0 && (lbl.innerText || '').trim().length < 80) {
-        return (lbl.innerText || '').replace(/\s+/g, ' ').trim();
+  // যেকোনো ইনপুট বা ড্রপডাউনের আসল লেবেল টেক্সট বের করা (ভাতা ও সাধারণ—উভয় পেজের জন্য)
+  const getFieldLabel = (el) => {
+    let cur = el;
+    for (let i = 0; i < 6 && cur && cur !== document.body; i++) {
+      // ১. সরাসরি <label> থাকলে
+      const lbl = cur.querySelector('label');
+      if (lbl) {
+        const t = (lbl.innerText || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+        if (t && t.length < 70 && /নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম/.test(t)) {
+          return t;
+        }
       }
-      if (p.previousElementSibling) {
-        const prevTxt = (p.previousElementSibling.innerText || '').replace(/\s+/g, ' ').trim();
-        if (prevTxt.length > 0 && prevTxt.length < 80) return prevTxt;
+      // ২. ঠিক আগের ভাইবোন (sibling) এলিমেন্টে লেবেল থাকলে
+      if (cur.previousElementSibling) {
+        const pt = (cur.previousElementSibling.innerText || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+        if (pt && pt.length < 70 && /নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম/.test(pt)) {
+          return pt;
+        }
       }
-      p = p.parentElement;
+      // ৩. Vuetify col বা wrapper এর প্রথম লাইন চেক করা
+      if (cur.className && typeof cur.className === 'string' && /col-/.test(cur.className)) {
+        const full = (cur.innerText || '').split('\n')[0].replace(/\*/g, '').trim();
+        if (full && full.length < 70) return full;
+      }
+      cur = cur.parentElement;
     }
     return '';
   };
 
-  // Vuetify v-radio গ্রুপে 'হ্যাঁ' বা 'না' ক্লিক করার হেল্পার
+  // Vuetify v-radio গ্রুপে 'হ্যাঁ' বা 'না' ক্লিক করা
   const clickRadio = (group, targetText) => {
     if (!group || group.classList.contains('v-input--is-disabled')) return;
     const radios = Array.from(group.querySelectorAll('.v-radio'));
@@ -142,6 +147,7 @@
         el.blur();
       };
 
+      // পেজটি নতুন "ভাতা পেজ" কি না তা অটো ডিটেক্ট করা
       const pageText = document.body.innerText || '';
       const isVataPage = pageText.includes('উপকারভোগীর সাথে সম্পর্ক') || pageText.includes('খানাটি ক্ষুদ্র নৃগোষ্ঠী');
 
@@ -152,14 +158,9 @@
         e.offsetWidth > 40
       );
 
-      const findSelectsByLabel = (keyword) =>
-        Array.from(document.querySelectorAll('.v-select')).filter(el => {
-          const prevLabel = el.parentElement?.querySelector('label');
-          return prevLabel && (prevLabel.innerText || '').trim().includes(keyword);
-        });
-
-      const genderContainers = findSelectsByLabel('লিঙ্গ');
-      const religionContainers = findSelectsByLabel('ধর্ম');
+      const allSelects = Array.from(document.querySelectorAll('.v-select'));
+      const genderContainers = allSelects.filter(el => getFieldLabel(el).includes('লিঙ্গ'));
+      const religionContainers = allSelects.filter(el => getFieldLabel(el).includes('ধর্ম'));
 
       // ১ম ধাপ (যাচাইকরণ পেজ)
       if (data.__dssStep1) {
@@ -182,18 +183,27 @@
         return;
       }
 
-      // ২য় ধাপ (একাধিক সদস্য)
+      // ২য় ধাপ (একাধিক সদস্য — সাধারণ ও ভাতা পেজ)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
 
       const list = data.members.slice(0, 10);
 
-      // প্রতিটি "সম্পূর্ণ নাম ... বাংলা" ঘর খুঁজে সদস্য ব্লক আলাদা করা
+      // প্রতিটি "সম্পূর্ণ নাম ... বাংলা" ঘর দিয়ে সদস্য কার্ড আলাদা করা
       let startInputs = allInputs.filter(inp => {
-        const lbl = getInputLabel(inp);
+        const lbl = getFieldLabel(inp);
         return lbl.includes('সম্পূর্ণ নাম') && lbl.includes('বাংলা');
       });
+
+      // যদি লেবেল না পাওয়া যায়, তবে fallback হিসেবে ফর্মের "পিতার নাম (বাংলা)" এর আগের ২ ঘর চেক করা
+      if (startInputs.length === 0) {
+        const fatherInputs = allInputs.filter(inp => getFieldLabel(inp).includes('পিতার নাম'));
+        fatherInputs.forEach(fi => {
+          const idx = allInputs.indexOf(fi);
+          if (idx >= 2) startInputs.push(allInputs[idx - 2]);
+        });
+      }
 
       const emptyStarts = startInputs.filter(inp => !(inp.value || '').trim());
       const targetStarts = emptyStarts.length > 0 ? emptyStarts : startInputs;
@@ -217,7 +227,7 @@
         const secInputs = allInputs.filter(inMemberSection);
 
         secInputs.forEach(inp => {
-          const lbl = getInputLabel(inp);
+          const lbl = getFieldLabel(inp);
           if (lbl.includes('সম্পূর্ণ নাম') && lbl.includes('বাংলা')) {
             setVal(inp, m.nameBn);
           } else if (lbl.includes('সম্পূর্ণ নাম') && lbl.includes('ইংরেজি')) {
