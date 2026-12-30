@@ -1,4 +1,6 @@
 (() => {
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
   // প্রতিটি NID / জন্মনিবন্ধন আলাদা আলাদা করে ক্লিপবোর্ডে অটো-কপি
   const autoCopyOneByOne = (nids) => {
     nids.forEach((nid, idx) => {
@@ -33,28 +35,45 @@
     });
   };
 
-  // Vuetify v-select সিলেক্ট করার ফাংশন (লিঙ্গ ও ধর্মের জন্য)
-  const selectVuetifyOption = (container, targetRegex, delayMs) => {
+  // Vuetify v-select একটি শেষ হলে পরেরটি সিলেক্ট করার নিখুঁত async ফাংশন
+  const selectVuetifyOption = async (container, targetRegex) => {
     if (!container) return;
 
     const currentSel = container.querySelector('.v-select__selection');
     if (currentSel && (currentSel.innerText || '').trim().length > 0) return;
 
-    const trigger = container.querySelector('div[role="button"].v-input__slot') || container.querySelector('.v-input__slot') || container;
+    const trigger = container.querySelector('div[role="button"].v-input__slot')
+      || container.querySelector('.v-input__slot')
+      || container;
 
-    setTimeout(() => {
-      trigger.click();
-      setTimeout(() => {
-        const menuId = trigger.getAttribute('aria-owns');
-        const scope = menuId ? document.getElementById(menuId) : null;
-        let opts = Array.from((scope || document).querySelectorAll('.v-list-item, [role="option"]'));
-        if (opts.length === 0) {
-          opts = Array.from(document.querySelectorAll('.v-menu__content.menuable__content__active .v-list-item, .v-list-item'));
-        }
-        const match = opts.find(o => o.offsetWidth > 0 && targetRegex.test((o.innerText || '').trim()));
-        if (match) match.click();
-      }, 300);
-    }, delayMs);
+    // স্ক্রিনের বাইরে থাকলে আগে সামনে আনা
+    trigger.scrollIntoView({ behavior: 'instant', block: 'center' });
+    await sleep(120);
+
+    trigger.click();
+
+    // মেনু ওপেন হয়ে অপশন লোড হওয়া পর্যন্ত সর্বোচ্চ ১.২ সেকেন্ড অপেক্ষা করা
+    const menuId = trigger.getAttribute('aria-owns');
+    let match = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await sleep(100);
+      const scope = menuId ? document.getElementById(menuId) : null;
+      let opts = Array.from((scope || document).querySelectorAll('.v-list-item, [role="option"]'));
+      if (opts.length === 0) {
+        opts = Array.from(document.querySelectorAll('.v-menu__content.menuable__content__active .v-list-item, .v-list-item'));
+      }
+      match = opts.find(o => o.offsetWidth > 0 && targetRegex.test((o.innerText || '').trim()));
+      if (match) break;
+    }
+
+    if (match) {
+      match.click();
+      await sleep(220); // মেনু বন্ধ হয়ে Vue স্টেট আপডেট হওয়ার সময়
+    } else {
+      // মেনু খোলা থাকলে বন্ধ করে পরেরটিতে যাওয়া
+      document.body.click();
+      await sleep(150);
+    }
   };
 
   const runAutoFill = async () => {
@@ -104,10 +123,10 @@
         }
         if (genderContainers[0]) {
           const isFemale = /নারী|মহিলা|female/i.test(data.gender || '');
-          selectVuetifyOption(genderContainers[0], isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i, 0);
+          await selectVuetifyOption(genderContainers[0], isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i);
         }
         if (religionContainers[0]) {
-          selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i, 700);
+          await selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i);
         }
         if (data.nid) {
           navigator.clipboard.writeText(String(data.nid).trim()).catch(() => {});
@@ -115,7 +134,7 @@
         return;
       }
 
-      // ২য় ধাপ (একাধিক সদস্য)
+      // ২য় ধাপ (একাধিক সদস্য)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
@@ -146,7 +165,7 @@
       const targetStarts = emptyStarts.length > 0 ? emptyStarts : startIndices.slice(1);
 
       let nidsToCopy = [];
-      let delayCounter = 0;
+      let genderTasks = [];
 
       list.forEach((m, i) => {
         const sIdx = targetStarts[i];
@@ -175,17 +194,7 @@
         const memberGenderBox = genderContainers.find(inMemberSection);
         if (memberGenderBox && m.gender) {
           const isFemale = /নারী|মহিলা|female/i.test(m.gender);
-          selectVuetifyOption(memberGenderBox, isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i, delayCounter);
-          delayCounter += 700;
-        }
-      });
-
-      // পেজের সব ফাঁকা "ধর্ম" ড্রপডাউনে অটো "ইসলাম" সিলেক্ট করা
-      religionContainers.forEach(relBox => {
-        const currentSel = relBox.querySelector('.v-select__selection');
-        if (!currentSel || !(currentSel.innerText || '').trim()) {
-          selectVuetifyOption(relBox, /ইসলাম|islam/i, delayCounter);
-          delayCounter += 700;
+          genderTasks.push({ box: memberGenderBox, regex: isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i });
         }
       });
 
@@ -195,6 +204,19 @@
       // সব NID / জন্মনিবন্ধন নম্বর আলাদা আলাদাভাবে অটো-কপি করা
       if (nidsToCopy.length > 0) {
         autoCopyOneByOne(nidsToCopy);
+      }
+
+      // ধাপে ধাপে (একটি শেষ হলে পরেরটি) সব লিঙ্গ সিলেক্ট করা
+      for (const task of genderTasks) {
+        await selectVuetifyOption(task.box, task.regex);
+      }
+
+      // ধাপে ধাপে (একটি শেষ হলে পরেরটি) পেজের সব ফাঁকা "ধর্ম" ড্রপডাউনে অটো "ইসলাম" সিলেক্ট করা
+      for (const relBox of religionContainers) {
+        const currentSel = relBox.querySelector('.v-select__selection');
+        if (!currentSel || !(currentSel.innerText || '').trim()) {
+          await selectVuetifyOption(relBox, /ইসলাম|islam/i);
+        }
       }
     } catch (e) {
       alert('অনুমতি দিন (Allow): ' + e.message);
