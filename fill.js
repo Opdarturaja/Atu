@@ -10,18 +10,24 @@
     });
   };
 
-  // একটি ইনপুট ঘরের লেবেল টেক্সট বের করার ফাংশন
+  // যেকোনো ইনপুট বা ড্রপডাউনের ঠিক উপরের লেবেল টেক্সট বের করা (label, span, div সব সাপোর্ট করে)
   const getInputLabel = (el) => {
+    // ১. সরাসরি placeholder বা aria-label থাকলে আগে দেখা
+    const ph = (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').trim();
+    if (ph && !/DD\/MM\/YYYY/i.test(ph)) {
+      if (/নাম|পিতা|মাতা|জন্ম|পরিচিতি|নিবন্ধন|লিঙ্গ|ধর্ম/.test(ph)) return ph;
+    }
+
+    // ২. উপরের প্যারেন্টে গিয়ে <label> বা ছোট টেক্সট খোঁজা
     let p = el.parentElement;
-    for (let k = 0; k < 5 && p; k++) {
+    for (let k = 0; k < 6 && p; k++) {
       const lbl = p.querySelector('label');
-      if (lbl && (lbl.innerText || '').trim().length > 0) {
-        return (lbl.innerText || '').trim();
+      if (lbl && (lbl.innerText || '').trim().length > 0 && (lbl.innerText || '').trim().length < 80) {
+        return (lbl.innerText || '').replace(/\s+/g, ' ').trim();
       }
-      // অনেক সময় লেবেলটি sibling হিসেবে থাকে
       if (p.previousElementSibling) {
-        const prevTxt = (p.previousElementSibling.innerText || '').trim();
-        if (prevTxt.length > 0 && prevTxt.length < 60) return prevTxt;
+        const prevTxt = (p.previousElementSibling.innerText || '').replace(/\s+/g, ' ').trim();
+        if (prevTxt.length > 0 && prevTxt.length < 80) return prevTxt;
       }
       p = p.parentElement;
     }
@@ -136,7 +142,6 @@
         el.blur();
       };
 
-      // পেজটি নতুন "ভাতা পেজ" কি না তা অটো ডিটেক্ট করা
       const pageText = document.body.innerText || '';
       const isVataPage = pageText.includes('উপকারভোগীর সাথে সম্পর্ক') || pageText.includes('খানাটি ক্ষুদ্র নৃগোষ্ঠী');
 
@@ -177,15 +182,19 @@
         return;
       }
 
-      // ২য় ধাপ (একাধিক সদস্য — লেবেল ধরে ধরে ১০০% নির্ভুলভাবে বসানো)
+      // ২য় ধাপ (একাধিক সদস্য)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
 
       const list = data.members.slice(0, 10);
 
-      // প্রতিটি "সম্পূর্ণ নাম বাংলা" ঘর দিয়ে সদস্য কার্ডগুলো আলাদা করা
-      let startInputs = allInputs.filter(inp => getInputLabel(inp).includes('সম্পূর্ণ নাম বাংলা'));
+      // প্রতিটি "সম্পূর্ণ নাম ... বাংলা" ঘর খুঁজে সদস্য ব্লক আলাদা করা
+      let startInputs = allInputs.filter(inp => {
+        const lbl = getInputLabel(inp);
+        return lbl.includes('সম্পূর্ণ নাম') && lbl.includes('বাংলা');
+      });
+
       const emptyStarts = startInputs.filter(inp => !(inp.value || '').trim());
       const targetStarts = emptyStarts.length > 0 ? emptyStarts : startInputs;
 
@@ -205,14 +214,13 @@
           return afterStart && beforeEnd;
         };
 
-        // শুধু এই সদস্যের ব্লকের ভেতরের ইনপুট ঘরগুলো নেওয়া
         const secInputs = allInputs.filter(inMemberSection);
 
         secInputs.forEach(inp => {
           const lbl = getInputLabel(inp);
-          if (lbl.includes('সম্পূর্ণ নাম বাংলা')) {
+          if (lbl.includes('সম্পূর্ণ নাম') && lbl.includes('বাংলা')) {
             setVal(inp, m.nameBn);
-          } else if (lbl.includes('সম্পূর্ণ নাম ইংরেজি')) {
+          } else if (lbl.includes('সম্পূর্ণ নাম') && lbl.includes('ইংরেজি')) {
             setVal(inp, m.nameEn);
           } else if (lbl.includes('পিতার নাম')) {
             setVal(inp, m.fatherBn);
@@ -220,7 +228,7 @@
             setVal(inp, m.motherBn);
           } else if (lbl.includes('জন্ম তারিখ')) {
             setVal(inp, m.dob);
-          } else if (lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জন্মনিবন্ধন')) {
+          } else if (lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জন্মনিবন্ধন')) {
             setVal(inp, m.nid);
           }
         });
