@@ -10,6 +10,24 @@
     });
   };
 
+  // একটি ইনপুট ঘরের লেবেল টেক্সট বের করার ফাংশন
+  const getInputLabel = (el) => {
+    let p = el.parentElement;
+    for (let k = 0; k < 5 && p; k++) {
+      const lbl = p.querySelector('label');
+      if (lbl && (lbl.innerText || '').trim().length > 0) {
+        return (lbl.innerText || '').trim();
+      }
+      // অনেক সময় লেবেলটি sibling হিসেবে থাকে
+      if (p.previousElementSibling) {
+        const prevTxt = (p.previousElementSibling.innerText || '').trim();
+        if (prevTxt.length > 0 && prevTxt.length < 60) return prevTxt;
+      }
+      p = p.parentElement;
+    }
+    return '';
+  };
+
   // Vuetify v-radio গ্রুপে 'হ্যাঁ' বা 'না' ক্লিক করার হেল্পার
   const clickRadio = (group, targetText) => {
     if (!group || group.classList.contains('v-input--is-disabled')) return;
@@ -159,62 +177,55 @@
         return;
       }
 
-      // ২য় ধাপ (একাধিক সদস্য — আগের পেজ এবং ভাতা পেজ দুটোই সাপোর্ট করবে)
+      // ২য় ধাপ (একাধিক সদস্য — লেবেল ধরে ধরে ১০০% নির্ভুলভাবে বসানো)
       if (!data.__dssMulti || !Array.isArray(data.members) || data.members.length === 0) {
         return alert('আগে GitHub সাইট থেকে সদস্যদের তথ্য কপি করুন!');
       }
 
       const list = data.members.slice(0, 10);
-      let startIndices = [];
-      allInputs.forEach((inp, idx) => {
-        let p = inp.parentElement;
-        let combinedText = '';
-        for (let k = 0; k < 4 && p; k++) {
-          combinedText += ' ' + (p.innerText || '');
-          p = p.parentElement;
-        }
-        if (combinedText.includes('সম্পূর্ণ নাম বাংলা')) {
-          if (startIndices.length === 0 || idx - startIndices[startIndices.length - 1] >= 4) {
-            startIndices.push(idx);
-          }
-        }
-      });
 
-      if (startIndices.length === 0 && allInputs.length >= 6) {
-        for (let idx = 0; idx < allInputs.length; idx += 7) {
-          startIndices.push(idx);
-        }
-      }
-
-      const emptyStarts = startIndices.filter(idx => (allInputs[idx]?.value || '').trim().length === 0);
-      const targetStarts = emptyStarts.length > 0 ? emptyStarts : startIndices.slice(1);
+      // প্রতিটি "সম্পূর্ণ নাম বাংলা" ঘর দিয়ে সদস্য কার্ডগুলো আলাদা করা
+      let startInputs = allInputs.filter(inp => getInputLabel(inp).includes('সম্পূর্ণ নাম বাংলা'));
+      const emptyStarts = startInputs.filter(inp => !(inp.value || '').trim());
+      const targetStarts = emptyStarts.length > 0 ? emptyStarts : startInputs;
 
       let nidsToCopy = [];
       let genderTasks = [];
 
       list.forEach((m, i) => {
-        const sIdx = targetStarts[i];
-        if (sIdx === undefined) return;
+        const startEl = targetStarts[i];
+        if (!startEl) return;
 
-        setVal(allInputs[sIdx], m.nameBn);
-        setVal(allInputs[sIdx + 1], m.nameEn);
-        setVal(allInputs[sIdx + 2], m.fatherBn);
-        setVal(allInputs[sIdx + 3], m.motherBn);
-        setVal(allInputs[sIdx + 4], m.dob);
-        setVal(allInputs[sIdx + 5], m.nid);
+        const posInAll = startInputs.indexOf(startEl);
+        const endEl = (posInAll >= 0 && posInAll + 1 < startInputs.length) ? startInputs[posInAll + 1] : null;
 
-        if (m.nid) nidsToCopy.push(String(m.nid).trim());
-
-        const startEl = allInputs[sIdx];
-        const posInAll = startIndices.indexOf(sIdx);
-        const nextStartIdx = posInAll >= 0 && posInAll + 1 < startIndices.length ? startIndices[posInAll + 1] : -1;
-        const endEl = nextStartIdx !== -1 ? allInputs[nextStartIdx] : null;
-
-        const inMemberSection = (dd) => {
-          const afterStart = (startEl.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-          const beforeEnd = !endEl || (endEl.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+        const inMemberSection = (el) => {
+          const afterStart = el === startEl || (startEl.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+          const beforeEnd = !endEl || (endEl.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
           return afterStart && beforeEnd;
         };
+
+        // শুধু এই সদস্যের ব্লকের ভেতরের ইনপুট ঘরগুলো নেওয়া
+        const secInputs = allInputs.filter(inMemberSection);
+
+        secInputs.forEach(inp => {
+          const lbl = getInputLabel(inp);
+          if (lbl.includes('সম্পূর্ণ নাম বাংলা')) {
+            setVal(inp, m.nameBn);
+          } else if (lbl.includes('সম্পূর্ণ নাম ইংরেজি')) {
+            setVal(inp, m.nameEn);
+          } else if (lbl.includes('পিতার নাম')) {
+            setVal(inp, m.fatherBn);
+          } else if (lbl.includes('মাতার নাম')) {
+            setVal(inp, m.motherBn);
+          } else if (lbl.includes('জন্ম তারিখ')) {
+            setVal(inp, m.dob);
+          } else if (lbl.includes('জাতীয় পরিচিতি') || lbl.includes('জন্মনিবন্ধন')) {
+            setVal(inp, m.nid);
+          }
+        });
+
+        if (m.nid) nidsToCopy.push(String(m.nid).trim());
 
         const memberGenderBox = genderContainers.find(inMemberSection);
         if (memberGenderBox && m.gender) {
