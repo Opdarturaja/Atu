@@ -29,7 +29,7 @@
     document.getElementById('dss-btn-fill').onclick = runAutoFill;
   };
 
-  // Vuetify-এর জন্য আলাদা আলাদা অটো-কপি
+  // প্রতিটি NID / জন্মনিবন্ধন আলাদা আলাদা অটো-কপি
   const autoCopyOneByOne = (items, msgEl) => {
     items.forEach((it, idx) => {
       setTimeout(() => {
@@ -43,26 +43,19 @@
     });
   };
 
-  // Vuetify v-radio-তে "না" সিলেক্ট করার নিখুঁত ফাংশন
+  // সব "হ্যাঁ / না" Vuetify v-radio-group-এ অটো "না" সিলেক্ট করার নিখুঁত ফাংশন
   const selectAllNoRadios = () => {
-    const targetQuestions = [
-      'সরকারি চাকুরিজীবী',
-      'MPO',
-      'প্রতিবন্ধী',
-      'সামাজিক নিরাপত্তা',
-      'প্রশিক্ষণ বা আর্থিক সুবিধা'
-    ];
-
     document.querySelectorAll('.v-input--radio-group').forEach(group => {
-      const groupText = (group.innerText || '').trim();
-      const isTarget = targetQuestions.some(q => groupText.includes(q));
-      if (!isTarget) return;
+      // Disabled বা যাচাইকরণের ধরন / অ্যাকাউন্ট ধরন বাদ দিয়ে শুধু "হ্যাঁ / না" গ্রুপগুলো ধরা
+      if (group.classList.contains('v-input--is-disabled')) return;
+      const gText = (group.innerText || '').trim();
+      if (!gText.includes('হ্যা') || !gText.includes('না')) return;
 
       const radios = Array.from(group.querySelectorAll('.v-radio'));
       const noRadio = radios.find(r => {
         const lbl = r.querySelector('label');
-        const txt = (lbl ? lbl.innerText : r.innerText || '').trim();
-        return txt === 'না';
+        const t = (lbl ? lbl.innerText : r.innerText || '').trim();
+        return t === 'না';
       });
 
       if (noRadio) {
@@ -76,26 +69,22 @@
     });
   };
 
-  // Vuetify v-select (লিঙ্গ) সিলেক্ট করার নিখুঁত ফাংশন
-  const selectVuetifyGender = (container, genderVal, delayMs) => {
-    if (!container || !genderVal) return;
-    const isFemale = /নারী|মহিলা|female/i.test(genderVal);
-    const matchFn = (t) => isFemale ? /নারী|মহিলা|female/i.test(t) : /পুরুষ|male/i.test(t);
+  // Vuetify v-select সিলেক্ট করার নিখুঁত ফাংশন (লিঙ্গ ও ধর্মের জন্য)
+  const selectVuetifyOption = (container, targetRegex, delayMs) => {
+    if (!container) return;
 
-    // যদি ইতিমধ্যে সঠিক লিঙ্গ সিলেক্ট করা থাকে তবে আর ক্লিক করবে না
     const currentSel = container.querySelector('.v-select__selection');
-    if (currentSel && matchFn((currentSel.innerText || '').trim())) return;
+    if (currentSel && targetRegex.test((currentSel.innerText || '').trim())) return;
 
     const trigger = container.querySelector('div[role="button"].v-input__slot') || container.querySelector('.v-input__slot') || container;
 
     setTimeout(() => {
       trigger.click();
       setTimeout(() => {
-        // Vuetify মেনু লিস্ট থেকে সঠিক অপশনটি খুঁজে ক্লিক করা
         const menuId = trigger.getAttribute('aria-owns');
         const scope = menuId ? document.getElementById(menuId) : document;
         const opts = Array.from((scope || document).querySelectorAll('.v-list-item, [role="option"]'));
-        const match = opts.find(o => o.offsetWidth > 0 && matchFn((o.innerText || '').trim()));
+        const match = opts.find(o => o.offsetWidth > 0 && targetRegex.test((o.innerText || '').trim()));
         if (match) match.click();
       }, 280);
     }, delayMs);
@@ -133,14 +122,15 @@
         e.offsetWidth > 40
       );
 
-      // সব "লিঙ্গ" লেবেলযুক্ত Vuetify ড্রপডাউন ব্লকগুলো খুঁজে বের করা
-      const genderContainers = Array.from(document.querySelectorAll('.col-md-4, .col-12, .v-select')).filter(el => {
-        if (el.classList.contains('v-select')) {
+      // লেবেল দিয়ে Vuetify v-select ড্রপডাউনগুলো খুঁজে বের করা
+      const findSelectsByLabel = (keyword) =>
+        Array.from(document.querySelectorAll('.v-select')).filter(el => {
           const prevLabel = el.parentElement?.querySelector('label');
-          return prevLabel && (prevLabel.innerText || '').trim().includes('লিঙ্গ');
-        }
-        return false;
-      });
+          return prevLabel && (prevLabel.innerText || '').trim().includes(keyword);
+        });
+
+      const genderContainers = findSelectsByLabel('লিঙ্গ');
+      const religionContainers = findSelectsByLabel('ধর্ম');
 
       // ১ম ধাপ (যাচাইকরণ পেজ)
       if (data.__dssStep1) {
@@ -151,7 +141,11 @@
           setVal(allInputs[3], data.dob);
         }
         if (genderContainers[0]) {
-          selectVuetifyGender(genderContainers[0], data.gender, 0);
+          const isFemale = /নারী|মহিলা|female/i.test(data.gender || '');
+          selectVuetifyOption(genderContainers[0], isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i, 0);
+        }
+        if (religionContainers[0]) {
+          selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i, 400);
         }
         if (data.nid) {
           navigator.clipboard.writeText(String(data.nid).trim()).catch(() => {});
@@ -193,6 +187,8 @@
       const targetStarts = emptyStarts.length > 0 ? emptyStarts : startIndices.slice(1);
 
       let copiedItems = [];
+      let delayCounter = 0;
+
       list.forEach((m, i) => {
         const sIdx = targetStarts[i];
         if (sIdx === undefined) return;
@@ -208,22 +204,34 @@
           copiedItems.push({ name: m.nameBn || m.nameEn || `সদস্য ${i + 1}`, nid: String(m.nid).trim() });
         }
 
-        // এই সদস্যের ব্লকের ভেতরের "লিঙ্গ" v-select খুঁজে বের করা
         const startEl = allInputs[sIdx];
         const posInAll = startIndices.indexOf(sIdx);
         const nextStartIdx = posInAll >= 0 && posInAll + 1 < startIndices.length ? startIndices[posInAll + 1] : -1;
         const endEl = nextStartIdx !== -1 ? allInputs[nextStartIdx] : null;
 
-        const memberGenderBox = genderContainers.find(dd => {
+        const inMemberSection = (dd) => {
           const afterStart = (startEl.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
           const beforeEnd = !endEl || (endEl.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
           return afterStart && beforeEnd;
-        });
+        };
 
-        selectVuetifyGender(memberGenderBox, m.gender, i * 650);
+        // লিঙ্গ সিলেক্ট করা
+        const memberGenderBox = genderContainers.find(inMemberSection);
+        if (memberGenderBox && m.gender) {
+          const isFemale = /নারী|মহিলা|female/i.test(m.gender);
+          selectVuetifyOption(memberGenderBox, isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i, delayCounter);
+          delayCounter += 500;
+        }
+
+        // ধর্ম সিলেক্ট করা (ডিফল্ট: ইসলাম)
+        const memberReligionBox = religionContainers.find(inMemberSection);
+        if (memberReligionBox) {
+          selectVuetifyOption(memberReligionBox, /ইসলাম|islam/i, delayCounter);
+          delayCounter += 500;
+        }
       });
 
-      // ৪টি প্রশ্নের রেডিও বাটনে অটো "না" সিলেক্ট করা
+      // সব হ্যাঁ/না প্রশ্নে অটো "না" সিলেক্ট করা
       selectAllNoRadios();
 
       if (copiedItems.length > 0) {
