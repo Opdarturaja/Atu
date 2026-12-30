@@ -43,10 +43,9 @@
     });
   };
 
-  // সব "হ্যাঁ / না" Vuetify v-radio-group-এ অটো "না" সিলেক্ট করার নিখুঁত ফাংশন
+  // সব "হ্যাঁ / না" Vuetify v-radio-group-এ অটো "না" সিলেক্ট করা
   const selectAllNoRadios = () => {
     document.querySelectorAll('.v-input--radio-group').forEach(group => {
-      // Disabled বা যাচাইকরণের ধরন / অ্যাকাউন্ট ধরন বাদ দিয়ে শুধু "হ্যাঁ / না" গ্রুপগুলো ধরা
       if (group.classList.contains('v-input--is-disabled')) return;
       const gText = (group.innerText || '').trim();
       if (!gText.includes('হ্যা') || !gText.includes('না')) return;
@@ -69,12 +68,12 @@
     });
   };
 
-  // Vuetify v-select সিলেক্ট করার নিখুঁত ফাংশন (লিঙ্গ ও ধর্মের জন্য)
+  // Vuetify v-select সিলেক্ট করার শক্তিশালী ফাংশন (লিঙ্গ ও ধর্মের জন্য)
   const selectVuetifyOption = (container, targetRegex, delayMs) => {
     if (!container) return;
 
     const currentSel = container.querySelector('.v-select__selection');
-    if (currentSel && targetRegex.test((currentSel.innerText || '').trim())) return;
+    if (currentSel && (currentSel.innerText || '').trim().length > 0) return;
 
     const trigger = container.querySelector('div[role="button"].v-input__slot') || container.querySelector('.v-input__slot') || container;
 
@@ -82,11 +81,14 @@
       trigger.click();
       setTimeout(() => {
         const menuId = trigger.getAttribute('aria-owns');
-        const scope = menuId ? document.getElementById(menuId) : document;
-        const opts = Array.from((scope || document).querySelectorAll('.v-list-item, [role="option"]'));
+        const scope = menuId ? document.getElementById(menuId) : null;
+        let opts = Array.from((scope || document).querySelectorAll('.v-list-item, [role="option"]'));
+        if (opts.length === 0) {
+          opts = Array.from(document.querySelectorAll('.v-menu__content.menuable__content__active .v-list-item, .v-list-item'));
+        }
         const match = opts.find(o => o.offsetWidth > 0 && targetRegex.test((o.innerText || '').trim()));
         if (match) match.click();
-      }, 280);
+      }, 300);
     }, delayMs);
   };
 
@@ -145,7 +147,7 @@
           selectVuetifyOption(genderContainers[0], isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i, 0);
         }
         if (religionContainers[0]) {
-          selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i, 400);
+          selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i, 700);
         }
         if (data.nid) {
           navigator.clipboard.writeText(String(data.nid).trim()).catch(() => {});
@@ -220,14 +222,16 @@
         if (memberGenderBox && m.gender) {
           const isFemale = /নারী|মহিলা|female/i.test(m.gender);
           selectVuetifyOption(memberGenderBox, isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i, delayCounter);
-          delayCounter += 500;
+          delayCounter += 700;
         }
+      });
 
-        // ধর্ম সিলেক্ট করা (ডিফল্ট: ইসলাম)
-        const memberReligionBox = religionContainers.find(inMemberSection);
-        if (memberReligionBox) {
-          selectVuetifyOption(memberReligionBox, /ইসলাম|islam/i, delayCounter);
-          delayCounter += 500;
+      // পেজের সব ফাঁকা "ধর্ম" ড্রপডাউনে অটো "ইসলাম" সিলেক্ট করা
+      religionContainers.forEach(relBox => {
+        const currentSel = relBox.querySelector('.v-select__selection');
+        if (!currentSel || !(currentSel.innerText || '').trim()) {
+          selectVuetifyOption(relBox, /ইসলাম|islam/i, delayCounter);
+          delayCounter += 700;
         }
       });
 
