@@ -1,13 +1,15 @@
 (() => {
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-  // প্রতিটি NID / জন্মনিবন্ধন আলাদা আলাদা করে ক্লিপবোর্ডে অটো-কপি
-  const autoCopyOneByOne = (nids) => {
-    nids.forEach((nid, idx) => {
-      setTimeout(() => {
-        navigator.clipboard.writeText(nid).catch(() => {});
-      }, idx * 500);
-    });
+  // প্রতিটি NID / জন্মনিবন্ধন একটির পর একটি নিশ্চিতভাবে ক্লিপবোর্ডে অটো-কপি
+  const autoCopyOneByOne = async (nids) => {
+    const uniqueNids = nids.filter(Boolean);
+    for (let i = 0; i < uniqueNids.length; i++) {
+      try {
+        await navigator.clipboard.writeText(uniqueNids[i]);
+      } catch (e) {}
+      await sleep(700);
+    }
   };
 
   // যেকোনো ইনপুট বা ড্রপডাউনের আসল লেবেল টেক্সট বের করা
@@ -39,7 +41,7 @@
     return '';
   };
 
-  // তারিখকে সঠিক ফরম্যাটে বসিয়ে Vue/Vuetify আপডেট করা (readonly থাকলেও কাজ করবে)
+  // তারিখকে সঠিক ফরম্যাটে বসিয়ে Vue/Vuetify আপডেট করা (readonly থাকলেও কাজ করবে)
   const setDobValue = (el, dobStr, nativeSetter) => {
     if (!el || !dobStr) return;
     let val = String(dobStr).trim();
@@ -78,7 +80,7 @@
     }
   };
 
-  // পেজ অনুযায়ী রেডিও বাটন সিলেক্ট (ভাতা পেজে: সামাজিক নিরাপত্তা = হ্যাঁ, বাকি সব = না)
+  // পেজ অনুযায়ী রেডিও বাটন সিলেক্ট (ভাতা পেজে: সামাজিক নিরাপত্তা = হ্যাঁ, বাকি সব = না)
   const selectRadiosByPage = (isVataPage) => {
     const groups = Array.from(document.querySelectorAll('.v-input--radio-group')).filter(g => {
       if (g.classList.contains('v-input--is-disabled')) return false;
@@ -146,6 +148,24 @@
     }
   };
 
+  // ১ম সদস্যের ধর্ম দেখে Regex তৈরি (হিন্দু হলে হিন্দু, ইসলাম হলে ইসলাম, ইত্যাদি)
+  const getReligionRegexFromFirst = (religionContainers) => {
+    let firstRel = '';
+    if (religionContainers.length > 0) {
+      const sel = religionContainers[0].querySelector('.v-select__selection');
+      if (sel) firstRel = (sel.innerText || '').trim();
+    }
+    if (/হিন্দু|হিন্দূ|সনাতন|hindu/i.test(firstRel)) return /হিন্দু|হিন্দূ|সনাতন|hindu/i;
+    if (/বৌদ্ধ|buddhist/i.test(firstRel)) return /বৌদ্ধ|buddhist/i;
+    if (/খ্রিস্টান|খ্রিষ্টান|christian/i.test(firstRel)) return /খ্রিস্টান|খ্রিষ্টান|christian/i;
+    if (/ইসলাম|islam/i.test(firstRel)) return /ইসলাম|islam/i;
+    if (firstRel) {
+      const escaped = firstRel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(escaped, 'i');
+    }
+    return /ইসলাম|islam/i; // ১ম সদস্যের ধর্ম ফাঁকা থাকলে ডিফল্ট ইসলাম
+  };
+
   const runAutoFill = async () => {
     try {
       const txt = await navigator.clipboard.readText();
@@ -170,7 +190,6 @@
       const pageText = document.body.innerText || '';
       const isVataPage = pageText.includes('উপকারভোগীর সাথে সম্পর্ক') || pageText.includes('খানাটি ক্ষুদ্র নৃগোষ্ঠী');
 
-      // সাধারণ ইনপুট (readOnly ছাড়া)
       const allInputs = Array.from(document.querySelectorAll('input')).filter(e =>
         !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
         !e.readOnly &&
@@ -178,7 +197,6 @@
         e.offsetWidth > 40
       );
 
-      // জন্ম তারিখের ইনপুট (readOnly হলেও নেবে, কারণ Vuetify date picker readonly হয়)
       const allDobInputs = Array.from(document.querySelectorAll('input')).filter(e =>
         !['hidden', 'radio', 'checkbox', 'submit', 'button', 'file'].includes(e.type) &&
         e.offsetWidth > 40 &&
@@ -197,6 +215,9 @@
         return l.includes('স্বাস্থ্য অবস্থা') || l.includes('কর্মক্ষমতা');
       });
 
+      // ১ম সদস্যের ধর্ম বের করা
+      const targetReligionRegex = getReligionRegexFromFirst(religionContainers);
+
       // ১ম ধাপ (যাচাইকরণ পেজ)
       if (data.__dssStep1) {
         if (allInputs.length >= 3) {
@@ -212,7 +233,7 @@
           await selectVuetifyOption(genderContainers[0], isFemale ? /নারী|মহিলা|female/i : /পুরুষ|male/i);
         }
         if (religionContainers[0]) {
-          await selectVuetifyOption(religionContainers[0], /ইসলাম|islam/i);
+          await selectVuetifyOption(religionContainers[0], targetReligionRegex);
         }
         if (healthContainers[0]) {
           await selectVuetifyOption(healthContainers[0], /কর্মক্ষম/i);
@@ -266,7 +287,7 @@
           return afterStart && beforeEnd;
         };
 
-        // জন্ম তারিখ আগে বসানো (যাতে NID ঘরের "আগে জন্ম তারিখ নির্বাচন করুন" এরর না আসে)
+        // জন্ম তারিখ আগে বসানো
         const memberDobEl = allDobInputs.find(inMemberSection);
         if (memberDobEl && m.dob) {
           setDobValue(memberDobEl, m.dob, nativeSetter);
@@ -298,38 +319,54 @@
         }
       });
 
-      // পেজ অনুযায়ী রেডিও বাটন সিলেক্ট (ভাতা পেজে সামাজিক নিরাপত্তা = হ্যাঁ, বাকি সব = না)
+      // পেজ অনুযায়ী রেডিও বাটন সিলেক্ট
       selectRadiosByPage(isVataPage);
-
-      // সব NID / জন্মনিবন্ধন নম্বর আলাদা আলাদাভাবে অটো-কপি করা
-      if (nidsToCopy.length > 0) {
-        autoCopyOneByOne(nidsToCopy);
-      }
 
       // ধাপে ধাপে সব লিঙ্গ সিলেক্ট করা
       for (const task of genderTasks) {
         await selectVuetifyOption(task.box, task.regex);
       }
 
-      // ধাপে ধাপে পেজের সব ফাঁকা "ধর্ম" ড্রপডাউনে অটো "ইসলাম" সিলেক্ট করা
+      // ১ম সদস্যের ধর্ম অনুযায়ী পেজের সব ফাঁকা "ধর্ম" ঘরে অটো সিলেক্ট করা
       for (const relBox of religionContainers) {
         const currentSel = relBox.querySelector('.v-select__selection');
         if (!currentSel || !(currentSel.innerText || '').trim()) {
-          await selectVuetifyOption(relBox, /ইসলাম|islam/i);
+          await selectVuetifyOption(relBox, targetReligionRegex);
         }
       }
 
-      // ধাপে ধাপে পেজের সব ফাঁকা "স্বাস্থ্য অবস্থা/কর্মক্ষমতা" ড্রপডাউনে অটো "কর্মক্ষম" সিলেক্ট করা
+      // সব ফাঁকা "স্বাস্থ্য অবস্থা/কর্মক্ষমতা" ঘরে অটো "কর্মক্ষম" সিলেক্ট করা
       for (const hBox of healthContainers) {
         const currentSel = hBox.querySelector('.v-select__selection');
         if (!currentSel || !(currentSel.innerText || '').trim()) {
           await selectVuetifyOption(hBox, /কর্মক্ষম/i);
         }
       }
+
+      // সব শেষে প্রতিটি NID / জন্মনিবন্ধন নম্বর নিশ্চিতভাবে একটির পর একটি অটো-কপি করা
+      if (nidsToCopy.length > 0) {
+        await autoCopyOneByOne(nidsToCopy);
+      }
     } catch (e) {
-      alert('অনুমতি দিন (Allow): ' + e.message);
+      if (String(e.message || e).toLowerCase().includes('not focused')) {
+        const runOnce = () => {
+          document.removeEventListener('pointerdown', runOnce, true);
+          runAutoFill();
+        };
+        document.addEventListener('pointerdown', runOnce, true);
+        return;
+      }
+      alert('এরর: ' + e.message);
     }
   };
 
-  runAutoFill();
+  if (!document.hasFocus()) {
+    const runOnce = () => {
+      document.removeEventListener('pointerdown', runOnce, true);
+      runAutoFill();
+    };
+    document.addEventListener('pointerdown', runOnce, true);
+  } else {
+    runAutoFill();
+  }
 })();
